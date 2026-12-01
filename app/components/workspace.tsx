@@ -394,7 +394,7 @@ export default function Workspace(){
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
         timezone={chartTimezone} language={language}
-        interval={timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
+        interval={series?.interval??timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
         tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
         onTradePriceChange={(field,price)=>setTradeBox(v=>{
           if(!v)return v;
@@ -463,10 +463,10 @@ export default function Workspace(){
       </>}
       {tab==="Pine Editor"&&<><PineEditor candles={candles} program={pineProgram} overrides={pineOverrides}
         onSourceApplied={(source,inputs)=>{setPineSource(source);setPineInputValues(inputs)}}
-        onRuntimeApply={(source,result,inputs)=>{
+        onRuntimeApply={(source,result,inputs,styles)=>{
           setPineSource(source);setPineInputValues(inputs);
           setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);setPineProgram(null);
-          setPineStyleOverrides({});
+          setPineStyleOverrides(styles);
         }}
         onRuntimeClear={()=>{setRuntimePine(null);setRuntimeWindowKey("")}}
         onApply={program=>{
