@@ -35,6 +35,7 @@ export default function Workspace(){
   useEffect(()=>{if(ready){localStorage.setItem("ntp-watch-v1",JSON.stringify(watch));localStorage.setItem("ntp-formulas-v1",JSON.stringify(versions))}},[watch,versions,ready]);
   const allCandles=useMemo(()=>series?.candles??[],[series]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
+  useEffect(()=>{setViewOffset(0);setChartJumpDate("")},[series]);
   const chartEnd=Math.max(0,allCandles.length-viewOffset);
   const chartStart=Math.max(0,chartEnd-2500);
   const candles=useMemo(()=>allCandles.slice(chartStart,chartEnd),[allCandles,chartStart,chartEnd]);
