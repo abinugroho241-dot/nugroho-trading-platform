@@ -77,9 +77,15 @@ export default function PineEditor({
       if(report.kind==="indicator"){
         try{
           const compiled=compilePineSubset(script);
-          runPineSubset(compiled,candles);
+          const numeric=Object.fromEntries(Object.entries(combinedInputs)
+            .filter(([,value])=>typeof value==="number")) as Record<string,number>;
+          runPineSubset(compiled,candles,numeric);
           onRuntimeClear();onApply(compiled);setRuntime(null);
-          setMessage("PASS — indikator subset dihitung. Anda dapat membuka ⚙ Pengaturan.");
+          for(const input of compiled.inputs){
+            const value=numeric[input.key];
+            if(Number.isInteger(value))onInputChange(input.key,value);
+          }
+          setMessage("PASS — indikator subset dihitung memakai input yang dipilih. Anda dapat membuka ⚙ Pengaturan.");
           return;
         }catch{/* Try extended engine for unsupported indicator syntax. */}
       }
