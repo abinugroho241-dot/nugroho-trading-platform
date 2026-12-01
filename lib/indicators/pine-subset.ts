@@ -52,6 +52,8 @@ export function compilePineSubset(code:string):PineProgram{
       name=title;declared=true;
       for(const arg of args.slice(1)){
         const ov=/^overlay\s*=\s*(true|false)$/.exec(arg);
+        const sh=/^shorttitle\s*=\s*"[^"]{1,80}"$/.exec(arg);
+        if(sh)continue;
         if(!ov)throw Error("Unsupported indicator() argument: "+arg);
         overlay=ov[1]==="true";
       }continue;
@@ -91,8 +93,24 @@ export function compilePineSubset(code:string):PineProgram{
     const plot=/^plot\((.*)\)$/.exec(text);
     if(plot){
       if(plots.length>=8)throw Error("Maximum eight Pine plots");
-      const [source,...parts]=argsOf(plot[1]);
-      if(!source||!calculations.some(x=>x.key===source))throw Error("plot() expects a declared series");
+      let [source,...parts]=argsOf(plot[1]);
+      if(!source)throw Error("plot() requires a series");
+      const inline=/^ta\.(sma|ema|rsi)\((.*)\)$/.exec(source);
+      if(inline){
+        const sourceArgs=argsOf(inline[2]);
+        const [field,period,...extra]=sourceArgs;
+        if(!field||!fieldNames.includes(field)||!period||extra.length||
+          (inline[1]==="rsi"&&field!=="close")||
+          (!/^\d+$/.test(period)&&!inputs.some(i=>i.key===period)))
+          throw Error("Unsupported inline Pine plot expression");
+        if(/^\d+$/.test(period)&&(Number(period)<2||Number(period)>200))
+          throw Error("Period must be 2–200");
+        const key="_inline_plot_"+plots.length;
+        calculations.push({key,operation:inline[1] as PineCalculation["operation"],source:field,period});
+        source=key;
+      }
+      if(!calculations.some(x=>x.key===source)&&!fieldNames.includes(source))
+        throw Error("plot() expects a declared series or price source");
       let title=source,color="#38bdf8",width=2;
       for(const part of parts){
         const q=quoted(part);if(q){title=q;continue}
@@ -136,7 +154,7 @@ export function runPineSubset(program:PineProgram,candles:Candle[],overrides:Rec
     computed.set(calc.key,value);
   }
   return program.plots.map(plot=>{
-    const values=computed.get(plot.source);
+    const values=computed.get(plot.source)??(fieldNames.includes(plot.source)?source(plot.source):undefined);
     if(!values)throw Error("Missing Pine plot series: "+plot.source);
     return {name:plot.title,values,color:plot.color,width:plot.width};
   });
