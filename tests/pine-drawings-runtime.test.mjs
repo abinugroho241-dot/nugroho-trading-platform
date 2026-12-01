@@ -8,12 +8,12 @@ const candles=Array.from({length:45},(_,i)=>{
  open:price-.25,high:price+1,low:price-1,close:price,volume:100};
 });
 test("Pine native box.new line.new label.new objects survive the NTP adapter",()=>{
- const source=\`//@version=6
+ const source=`//@version=6
 indicator("Market Structure Example", overlay=true)
 if bar_index == 7
     label.new(7, high + 2, "BOS")
     line.new(7, close, 15, close)
-    box.new(7, high + 4, 15, low - 4)\`;
+    box.new(7, high + 4, 15, low - 4)`;
  const result=runPineRuntime(source,candles,{});
  assert.equal(result.observations,45);
  assert.equal(result.drawings.labels.length,1,"native Pine BOS label missing");
