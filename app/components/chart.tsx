@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
 import {createChart,createSeriesMarkers,CandlestickSeries,LineSeries,BarSeries,AreaSeries,HistogramSeries,
-  ColorType,type Time,type UTCTimestamp,type IChartApi} from "lightweight-charts";
+  ColorType,type Time,type UTCTimestamp,type Logical,type IChartApi} from "lightweight-charts";
 import type {Candle} from "../../lib/market/types";
 import type {Values} from "../../lib/indicators/engine";
 import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
@@ -141,7 +141,7 @@ export default function Chart({
         return coordinate===null?null:coordinate+offset;
       };
       setPinePixels(layoutPineDrawings(activeDrawings,timeCoord,priceCoord,
-        index=>chart.timeScale().logicalToCoordinate(index)));
+        index=>chart.timeScale().logicalToCoordinate(index as Logical)));
     }else setPinePixels(EMPTY_PINE_PIXELS);
     const current=tradeRef.current;
     if(!current?.enabled||oscillator||!toYRef.current||!container.current||!candles.length){
