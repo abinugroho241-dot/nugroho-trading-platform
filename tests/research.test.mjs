@@ -12,3 +12,9 @@ test("forex volume-dependent indicators return null",()=>{const fx=fixture.map(c
 test("declarative formula and rejection of executable syntax",()=>{assert.deepEqual(evaluateFormula({op:"sma",period:3,source:{field:"close"}},fixture),sma(fixture.map(c=>c.close),3));assert.throws(()=>evaluateFormula({op:"eval",source:"1+1"},fixture));});
 test("backtest uses next-open fills and fees",()=>{const r=backtest(fixture,3,8,10000,10,5);assert.equal(r.observations,100);assert.equal(r.execution,"NEXT_BAR_OPEN");assert.ok(r.trades.length>0);for(const t of r.trades){const entry=fixture.find(c=>c.date===t.entryDate);assert.ok(Math.abs(t.entry-entry.open*1.0005)<1e-9);assert.ok(t.entryDate<t.exitDate)}assert.ok(r.maxDrawdownPct>=0);});
 test("independent holdout and invalid parameters",()=>{const r=evaluateCandidates(fixture);assert.equal(r.trainObservations,70);assert.equal(r.testObservations,30);assert.equal(r.approval,"REQUIRED");assert.throws(()=>backtest(fixture,20,5));});
+
+import { metrics } from "../lib/strategy/metrics.ts";
+import { walkForward } from "../lib/strategy/walk-forward.ts";
+import { diagnoseFormula } from "../lib/indicators/diagnostics.ts";
+test("walk-forward folds keep train strictly before test",()=>{const x=walkForward(fixture);assert.equal(x.folds.length,2);for(const fold of x.folds){assert.ok(fold.trainingEnd<fold.testStart);assert.ok(Number.isFinite(fold.candidateReturnPct));}assert.ok(x.folds[0].testEnd<x.folds[1].testStart)});
+test("metrics and formula diagnostics have bounded semantics",()=>{const r=metrics(backtest(fixture,3,8),fixture);assert.equal(r.annualizedReturnPct,null);assert.ok(r.sharpe===null||Number.isFinite(r.sharpe));const d=diagnoseFormula({op:"ema",period:5,source:{field:"close"}},fixture);assert.equal(d.prefixStability,"PASS");assert.equal(d.validOutputs,96);assert.equal(d.profitability,"NOT_TESTED_NO_ENTRY_EXIT")});
