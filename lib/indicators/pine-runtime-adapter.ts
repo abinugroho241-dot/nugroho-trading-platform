@@ -50,8 +50,8 @@ export function runPineRuntime(
   });
   // Third-party Pine may classify indicator plotshapes as SELL. These are annotations,
   // not simulated broker orders. Only expose strategy-engine order signals.
-  const hasStrategy=Boolean(result.strategyMetrics)&&/(?:^|\n)\s*strategy\s*\(/m.test(source);
-  const signals=(hasStrategy?result.signals??[]:[]).slice(0,1500).flatMap(s=>
+  const orderSignals=result.executionResult?.strategy?.signals;
+  const signals=(Array.isArray(orderSignals)?orderSignals:[]).slice(0,1500).flatMap(s=>
     Number.isFinite(s.timestamp)&&["BUY","SELL","CLOSE"].includes(s.type)?
       [{time:s.timestamp,type:s.type,reason:String(s.reason||"").slice(0,70)}]:[]);
   const raw=result.strategyMetrics;
