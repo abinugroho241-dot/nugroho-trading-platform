@@ -33,7 +33,10 @@ export default function Workspace(){
   useEffect(()=>{try{const w=localStorage.getItem("ntp-watch-v1"),v=localStorage.getItem("ntp-formulas-v1");if(w)setWatch(JSON.parse(w));if(v)setVersions(JSON.parse(v))}catch{}setReady(true)},[]);
   useEffect(()=>{if(ready){localStorage.setItem("ntp-watch-v1",JSON.stringify(watch));localStorage.setItem("ntp-formulas-v1",JSON.stringify(versions))}},[watch,versions,ready]);
   const allCandles=useMemo(()=>series?.candles??[],[series]);
-  const candles=useMemo(()=>allCandles.slice(-2500),[allCandles]);
+  const [viewOffset,setViewOffset]=useState(0);
+  const chartEnd=Math.max(0,allCandles.length-viewOffset);
+  const chartStart=Math.max(0,chartEnd-2500);
+  const candles=useMemo(()=>allCandles.slice(chartStart,chartEnd),[allCandles,chartStart,chartEnd]);
   const historyAudit=useMemo(()=>series&&series.candles.length?auditHistory(series.candles,series.interval):null,[series]);
   const researchCandles=useMemo(()=>allCandles.filter(c=>(!startDate||c.date.slice(0,10)>=startDate)&&(!endDate||c.date.slice(0,10)<=endDate)),[allCandles,startDate,endDate]);
   const live=useLiveMarket(series,liveEnabled);
@@ -72,49 +75,55 @@ export default function Workspace(){
   async function loadAnnualGoldHistory(){
     if(busy||researchBusy||historyLoading)return;
     const year=historyYear;
-    const days:number[]=[];
-    for(let t=Date.UTC(year,0,1);t<Date.UTC(year+1,0,1);t+=86400000)days.push(t);
-    setHistoryLoading(true);setBusy(true);setHistoryProgress("Memulai "+year+"…");
-    setMessage("Mengambil histori asli XAU/USD M1 dari Dukascopy (bid), satu hari per permintaan…");
-    const full:Candle[]=[];
-    let cached=0,empty=0;
+    setHistoryLoading(true);setBusy(true);
+    setHistoryProgress("Memeriksa arsip XAU/USD M1 "+year+"…");
+    setMessage("Mengambil data historis XAU/USD M1 dari arsip CC BY 4.0 Sepaul Research…");
     try{
-      for(let i=0;i<days.length;i++){
-        const date=new Date(days[i]).toISOString().slice(0,10);
-        const cacheKey="dukascopy:XAUUSD:1min:bid:"+date;
-        let candles:Candle[]|null=null;
-        try{candles=await readResearchDay(cacheKey)}catch{/* browser may disallow IndexedDB */}
-        if(candles!==null){cached++}else{
-          const res=await fetch("/api/preview/research/dukascopy?symbol=XAUUSD&side=bid&date="+date,{cache:"no-store"});
-          const body=await res.json();
-          if(!res.ok||body.status!=="CONNECTED"||!Array.isArray(body.candles)){
-            throw Error(body.error==="HISTORICAL_PROVIDER_CHALLENGE"?"Dukascopy menolak permintaan cloud (AWS WAF HTTP 202). Sumber alternatif berizin diperlukan; data tidak disimulasikan.":"Gagal mengunduh "+date+": "+String(body.error??"UPSTREAM_UNAVAILABLE"))
-          }
-          candles=body.candles as Candle[];
-          try{await writeResearchDay(cacheKey,candles)}catch{/* no persistent cache; data still usable */}
-        }
-        if(candles.length===0)empty++;
-        full.push(...candles);
-        if(full.length>600000)throw Error("Histori melebihi batas 600.000 candle.");
-        setHistoryProgress((i+1)+"/"+days.length+" hari · "+full.length.toLocaleString("id-ID")+" candle · "+cached+" hari dari cache");
+      const key="sepaulresearch:XAUUSD:1min:archive:"+year;
+      let cached:Candle[]|null=null;
+      try{cached=await readResearchDay(key)}catch{/* IndexedDB may be unavailable */}
+      let full:Candle[];
+      if(cached?.length && cached.length>=150000){
+        full=cached;
+        setHistoryProgress("CACHE — "+full.length.toLocaleString("id-ID")+" candle dimuat.");
+      }else{
+        const worker=new Worker(new URL("./archive.worker.ts",import.meta.url));
+        const loaded=await new Promise<HistoricalSeries>((resolve,reject)=>{
+          worker.onmessage=e=>{
+            if(e.data.phase==="progress"){setHistoryProgress(String(e.data.message));return}
+            worker.terminate();
+            if(e.data.phase==="done")resolve(e.data.data.series);
+            else reject(Error(String(e.data.error??"ARCHIVE_UNAVAILABLE")))
+          };
+          worker.onerror=()=>{worker.terminate();reject(Error("ARCHIVE_WORKER_FAILED"))};
+          worker.postMessage({year});
+        });
+        full=loaded.candles;
+        try{await writeResearchDay(key,full)}catch{/* noncritical: cache not available */}
       }
-      full.sort((a,b)=>a.date.localeCompare(b.date));
-      for(let i=1;i<full.length;i++)if(full[i].date===full[i-1].date)throw Error("DUPLICATE_TIMESTAMP");
-      if(full.length<1000)throw Error("Data M1 tidak memadai untuk satu tahun; periksa sumber.");
+      if(full.length<150000)throw Error("YEAR_DATA_INCOMPLETE");
+      const first=full[0]?.date,last=full.at(-1)?.date;
+      if(!first||!last||Number(first.slice(0,4))!==year||Number(last.slice(0,4))!==year||
+         Date.parse(last)-Date.parse(first)<350*86400000)
+         throw Error("YEAR_RANGE_INCOMPLETE");
       const gold:HistoricalSeries={
-        provider:"dukascopy-bid",asset:"commodity",symbol:"XAU/USD",interval:"1min",
-        dataType:"HISTORICAL_INTRADAY",timezone:"UTC",candles:full,indicative:true
+        provider:"sepaulresearch-ccby4",asset:"commodity",symbol:"XAU/USD",
+        interval:"1min",dataType:"HISTORICAL_INTRADAY",timezone:"UTC",
+        candles:full,indicative:true,imported:true
       };
       setSeries(gold);setAsset("commodity");setSymbol("XAU/USD");setTimeframe("1min");
       setExchange("");setProvider("");setStartDate("");setEndDate("");
-      setResult(null);setOptim(null);setWalk(null);setAdvanced(null);setDiagnosis(null);setCustomTrace(null);
-      setTab("Backtesting");
-      setMessage("CONNECTED — "+full.length.toLocaleString("id-ID")+" candle XAU/USD M1 tahun "+year+
-        " dari Dukascopy BID. "+empty+" hari tidak memiliki candle (termasuk hari tutup). "+
-        "Biaya spread/slippage dalam backtest tetap asumsi terpisah; bid bukan harga konsolidasi bursa.");
+      setResult(null);setOptim(null);setWalk(null);setAdvanced(null);
+      setDiagnosis(null);setCustomTrace(null);
+      setViewOffset(0);setTab("Market & Chart");
+      setHistoryProgress("PASS — "+full.length.toLocaleString("id-ID")+" candle; "+
+        first.slice(0,10)+" s.d. "+last.slice(0,10));
+      setMessage("HISTORI TAHUNAN "+year+" — "+full.length.toLocaleString("id-ID")+
+        " candle XAU/USD M1 dari Sepaul Research (CC BY 4.0; feed OTC CFD, bukan harga bursa terpusat). "+
+        "Grafik menampilkan jendela hingga 2.500 candle yang dapat digeser; backtest memakai seluruh tahun.");
     }catch(e){
-      const why=e instanceof Error?e.message:"Gagal memuat histori tahunan";
-      setMessage("ERROR — "+why+". Data parsial tidak digunakan untuk backtest; hari yang selesai tetap tersimpan di cache jika didukung browser.");
+      setHistoryProgress("ERROR — "+(e instanceof Error?e.message:"ARCHIVE_UNAVAILABLE"));
+      setMessage("ERROR — histori tahunan belum dimuat. Data pendek Biquote tidak akan diklaim sebagai satu tahun.");
     }finally{setBusy(false);setHistoryLoading(false)}
   }
   function executeResearch(mode:"basic"|"advanced"|"holdout"|"walk"){if(researchBusy||!series||researchCandles.length===0)return;setResearchBusy(true);setStrategyMessage("Menghitung "+researchCandles.length.toLocaleString("id-ID")+" candle…");const worker=new Worker(new URL("./research.worker.ts",import.meta.url));worker.onmessage=e=>{worker.terminate();setResearchBusy(false);if(!e.data.ok){setStrategyMessage(e.data.error??"Research failed");return}if(mode==="basic")setResult(e.data.result);else if(mode==="advanced")setAdvanced(e.data.result);else if(mode==="holdout")setOptim(e.data.result);else setWalk(e.data.result);setStrategyMessage("PASS — perhitungan selesai; candle terbuka tidak digunakan.")};worker.onerror=()=>{worker.terminate();setResearchBusy(false);setStrategyMessage("ERROR — research worker failed")};worker.postMessage({mode,candles:researchCandles,fast,slow,fee,slippage,config:{rule,direction,fast,slow,period,allocationPct:allocation,stopPct:stop,targetPct:target,feeBps:fee,spreadBps:spread,slippageBps:slippage}})}
@@ -129,8 +138,8 @@ export default function Workspace(){
     <nav className="navTabs">{tabs.map(t=><button className={tab===t?"active":""} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     <div className="workspaceGrid"><aside><h3>Watchlist</h3>{watch.map(w=><button className="watch" key={w} onClick={()=>{const [a,s]=w.split(":");setAsset(a as AssetClass);setSymbol(s);setExchange(a==="stock"&&s.endsWith(".JK")?"XIDX":"");setProvider("");setTab("Market & Chart")}}>{w.replace(":"," · ")}</button>)}<button onClick={()=>{const key=asset+":"+symbol.toUpperCase();setWatch(w=>w.includes(key)?w:[...w,key])}}>+ Tambah simbol</button><hr/><h3>Priority markets</h3><button className="watch" onClick={()=>{setAsset("commodity");setSymbol("XAU/USD");setExchange("");setProvider("");setTab("Market & Chart")}}>XAUUSD · Gold</button><button className="watch" onClick={()=>{setAsset("stock");setSymbol("BBCA");setExchange("XIDX");setProvider("");setTab("Market & Chart")}}>IDX · Indonesia</button><h3>Forex pairs</h3>{fxWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("forex");setSymbol(s);setExchange("");setProvider("");setTab("Market & Chart")}}>{s}</button>)}<h3>IDX watch</h3>{stockWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("stock");setExchange("XIDX");setSymbol(s);setProvider("");setTab("Market & Chart")}}>{s}</button>)}<hr/><h3>System</h3><p>{series?"CONNECTED":"NOT CONNECTED"}</p><small>Pengaturan dan versi lokal disimpan pada perangkat ini. Tidak ada eksekusi order.</small></aside>
     <section className="panel">
-      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>Market<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="IBM / EUR/USD"/></label>{asset==="stock"&&<label>Exchange<select value={exchange} onChange={e=>{setExchange(e.target.value);setProvider("");if(e.target.value==="XIDX")setSymbol("BBCA")}}>{exchanges.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}<label>Timeframe<select value={timeframe} onChange={e=>setTimeframe(e.target.value as Interval)}>{intervals.map(t=><option key={t} value={t}>{labels[t]}</option>)}</select></label><label>Provider<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="">Auto</option><option value="alpha-vantage">Alpha Vantage</option><option value="biquote">Biquote (indicative)</option><option value="twelve-data">Twelve Data</option></select></label><button className="primary" disabled={busy||researchBusy} type="submit">{busy?"Loading…":"Muat data"}</button></form><p className="message">{message}</p><div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={liveEnabled} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle</label><span className="badge">{live.state}</span></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><div className="controls"><label>Data XAU/USD M1 satu tahun<select value={historyYear} onChange={e=>setHistoryYear(Number(e.target.value))} disabled={busy||researchBusy}><option value={2025}>2025</option><option value={2024}>2024</option><option value={2023}>2023</option></select></label><button className="primary" type="button" disabled={busy||researchBusy} onClick={()=>void loadAnnualGoldHistory()}>{historyLoading?"Mengunduh…" :"Coba histori 1 tahun (Dukascopy)"}</button><span>{historyProgress}</span></div>
-      <small>Histori Dukascopy BID • riset pribadi • permintaan cloud bertahap; penyimpanan per hari di browser memungkinkan kelanjutan setelah koneksi terputus. Penawaran dan volume broker tidak mewakili seluruh pasar.</small>
+      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>Market<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="IBM / EUR/USD"/></label>{asset==="stock"&&<label>Exchange<select value={exchange} onChange={e=>{setExchange(e.target.value);setProvider("");if(e.target.value==="XIDX")setSymbol("BBCA")}}>{exchanges.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}<label>Timeframe<select value={timeframe} onChange={e=>setTimeframe(e.target.value as Interval)}>{intervals.map(t=><option key={t} value={t}>{labels[t]}</option>)}</select></label><label>Provider<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="">Auto</option><option value="alpha-vantage">Alpha Vantage</option><option value="biquote">Biquote (indicative)</option><option value="twelve-data">Twelve Data</option></select></label><button className="primary" disabled={busy||researchBusy} type="submit">{busy?"Loading…":"Muat data"}</button></form><p className="message">{message}</p><div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={liveEnabled} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle</label><span className="badge">{live.state}</span></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><div className="controls"><label>Arsip XAU/USD M1 1 tahun<select value={historyYear} onChange={e=>setHistoryYear(Number(e.target.value))} disabled={busy||researchBusy}><option value={2025}>2025</option><option value={2024}>2024</option><option value={2023}>2023</option><option value={2022}>2022</option><option value={2021}>2021</option></select></label><button className="primary" type="button" disabled={busy||researchBusy} onClick={()=>void loadAnnualGoldHistory()}>{historyLoading?"Mengunduh dan memvalidasi…":"Muat 1 tahun XAU/USD M1"}</button><span>{historyProgress}</span></div>
+      <small>Arsip Sepaul Research, lisensi <a href="https://github.com/sepaulresearch/market-datasets" target="_blank" rel="noreferrer">CC BY 4.0</a>. Sumber data historis OTC/CFD; bukan feed live. Download otomatis sekali lalu tersimpan dalam cache browser apabila tersedia. Backtest tetap memperhitungkan asumsi biaya transaksi.</small>
       <small>CSV: pilih simbol dan timeframe sebelum import. Timestamp tanpa zona dianggap UTC. Gunakan data yang Anda berhak gunakan. Candle live tidak masuk backtest.</small>
       {historyAudit&&<div className="message" role="status"><strong>Audit histori:</strong>{" "}
         {historyAudit.observations.toLocaleString("id-ID")} candle ·{" "}
@@ -143,7 +152,13 @@ export default function Workspace(){
       </div>}
       <div className="quote"><h1>{series?.symbol??symbol.toUpperCase()}</h1><strong>{fmt(displayLast?.close,series?.asset==="forex"?5:2)}</strong><small>{last?(live.tickTime??last.date)+" · "+allCandles.length.toLocaleString("id-ID")+" candle · "+series?.provider+" · "+labels[series!.interval]:"Belum ada harga"}</small></div>
       <div className="controls"><label>Chart<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="candles">Candlestick</option><option value="line">Line</option><option value="bar">Bar</option><option value="area">Area</option></select></label><label className="inline"><input type="checkbox" checked={volume} onChange={e=>setVolume(e.target.checked)}/> Volume</label><button onClick={()=>setTab("Indicators")}>Indicators ({selected.length})</button></div>
-      <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume} live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}/><small>Grafik menampilkan maksimal 2.500 candle terakhir; backtest menggunakan seluruh rentang data yang dipilih. Live feed indikatif hanya tersedia untuk Biquote.</small>
+      <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume} live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}/>{allCandles.length>2500&&<div className="controls">
+        <button type="button" onClick={()=>setViewOffset(v=>Math.min(allCandles.length-2500,v+2500))} disabled={chartStart===0}>← 2.500 candle sebelumnya</button>
+        <button type="button" onClick={()=>setViewOffset(v=>Math.max(0,v-2500))} disabled={viewOffset===0}>2.500 candle berikutnya →</button>
+        <button type="button" onClick={()=>setViewOffset(0)} disabled={viewOffset===0}>Ke candle terbaru</button>
+        <span>Jendela {chartStart+1}–{chartEnd} dari {allCandles.length.toLocaleString("id-ID")} · {candles[0]?.date.slice(0,16)} s.d. {candles.at(-1)?.date.slice(0,16)}</span>
+      </div>}
+      <small>Grafik menampilkan maksimal 2.500 candle per jendela dan dapat digeser; backtest menggunakan seluruh rentang data yang dipilih. Live feed indikatif hanya tersedia untuk Biquote.</small>
       {oscillators.map(o=><div key={o.id}><h3>{o.id}</h3><Chart candles={candles} traces={Object.entries(o.lines).map(([name,values])=>({name,values}))} oscillator dark={dark}/></div>)}
       <small>Chart: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a>. Tidak ada data buatan.</small></>}
       {tab==="Indicators"&&<><h1>Indicator Library</h1><p>Aktifkan overlay dan oscillator. Periode umum 2–200; MACD, Ichimoku dan SAR menggunakan default tetap.</p><label>Periode <input type="number" min="2" max="200" value={period} onChange={e=>setPeriod(Math.max(2,Math.min(200,Math.floor(Number(e.target.value)||2))))}/></label><div className="cards">{registry.map(([id,name])=><label key={id} className="indicatorCard"><input type="checkbox" checked={selected.includes(id)} onChange={e=>setSelected(v=>e.target.checked?[...v,id]:v.filter(x=>x!==id))}/><strong>{id}</strong><span>{name}</span></label>)}</div><p>VWAP menggunakan anchor awal rangkaian D1; forex tanpa volume tidak menghasilkan VWAP/OBV. Ichimoku menampilkan komponen belum digeser.</p><button className="primary" onClick={()=>setTab("Market & Chart")}>Kembali ke chart</button></>}
