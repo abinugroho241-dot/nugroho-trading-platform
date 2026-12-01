@@ -179,8 +179,30 @@ if ta.crossunder(fastMA,slowMA)
   await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
   await page.locator(".pineActiveToolbar").waitFor({timeout:15000});
 
+  // Native Pine drawing objects must appear on the actual chart, not merely in the worker.
+  await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
+  const drawingsScript=[
+    '//@version=6',
+    'indicator("BOS/CHoCH Native Drawings", overlay=true)',
+    'if bar_index == 7',
+    '    label.new(7, high + 2, "CHoCH")',
+    '    line.new(7, close, 15, close)',
+    '    box.new(7, high + 4, 15, low - 4)'
+  ].join("\n");
+  await page.locator(".pineEditorSource").fill(drawingsScript);
+  await page.getByRole("button",{name:"Analisis & Jalankan Pine"}).click();
+  await page.getByText(/PASS EKSPERIMENTAL/).waitFor({timeout:20000});
+  await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
+  await page.locator(".chartFrame").first().locator(".pineScriptBox").waitFor({timeout:15000});
+  assert.equal(await page.locator(".pineScriptBox").count(),1);
+  assert.equal(await page.locator(".pineScriptLine").count(),1);
+  assert.equal(await page.locator(".pineScriptLabel").count(),1);
+  assert.equal(await page.locator(".pineScriptLabel").first().textContent(),"CHoCH");
+  assert.equal(await page.locator(".pineRealizedTrade").count(),0,
+    "Do not invent trades or TP/SL from an indicator with no positions");
+
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
-  console.log("BROWSER_SMOKE_PASS: draggable precise Entry TP SL, live candle countdown, watchlist, language, Pine settings, fullscreen and strategy worker");
+  console.log("BROWSER_SMOKE_PASS: draggable Entry, live tick clock, manual settings, fullscreen, Pine strategy and native box label line chart overlays");
 }finally{
   if(browser)await browser.close();
   server.kill("SIGTERM");
