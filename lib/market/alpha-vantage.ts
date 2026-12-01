@@ -1,0 +1,48 @@
+import type { Candle, MarketQuery, HistoricalSeries } from "./types";
+
+type Obj = Record<string, unknown>;
+function object(value: unknown): Obj {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("INVALID_PROVIDER_RESPONSE");
+  return value as Obj;
+}
+function numeric(value: unknown): number {
+  if ((typeof value !== "number" && typeof value !== "string") || (typeof value === "string" && value.trim() === "")) throw new Error("INVALID_CANDLE");
+  const result = Number(value);
+  if (!Number.isFinite(result)) throw new Error("INVALID_CANDLE");
+  return result;
+}
+export function parseQuery(asset: string | null, symbol: string | null, interval: string | null): MarketQuery {
+  const normalized = symbol?.trim().toUpperCase() ?? "";
+  if (interval !== null && interval !== "1d") throw new Error("UNSUPPORTED_INTERVAL");
+  if (asset === "stock" && /^[A-Z0-9][A-Z0-9.-]{0,19}$/.test(normalized)) return { asset, symbol: normalized, interval: "1d" };
+  if (asset === "forex" && /^[A-Z]{3}\/[A-Z]{3}$/.test(normalized) && normalized.slice(0,3) !== normalized.slice(4)) return { asset, symbol: normalized, interval: "1d" };
+  throw new Error("INVALID_SYMBOL");
+}
+export function normalizeAlphaVantage(raw: unknown, query: MarketQuery): HistoricalSeries {
+  const root = object(raw);
+  if ("Note" in root) throw new Error("PROVIDER_LIMIT");
+  if ("Information" in root) throw new Error("PROVIDER_UNAVAILABLE");
+  if ("Error Message" in root) throw new Error("PROVIDER_REJECTED");
+  const rows = object(root[query.asset === "stock" ? "Time Series (Daily)" : "Time Series FX (Daily)"]);
+  const candles: Candle[] = Object.entries(rows).map(([date, row]) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("INVALID_DATE");
+    const parsed = new Date(date + "T00:00:00Z");
+    if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0,10) !== date) throw new Error("INVALID_DATE");
+    const r = object(row);
+    const open = numeric(r["1. open"]), high = numeric(r["2. high"]), low = numeric(r["3. low"]), close = numeric(r["4. close"]);
+    const volume = query.asset === "stock" ? numeric(r["5. volume"]) : null;
+    if (low <= 0 || high < Math.max(open, close, low) || low > Math.min(open, close) || (volume !== null && (!Number.isInteger(volume) || volume < 0))) throw new Error("INVALID_CANDLE");
+    return { date, open, high, low, close, volume };
+  }).sort((a,b) => a.date.localeCompare(b.date));
+  if (candles.length === 0) throw new Error("EMPTY_SERIES");
+  return { provider: "alpha-vantage", asset: query.asset, symbol: query.symbol, interval: "1d", dataType: "END_OF_DAY", candles };
+}
+export async function getAlphaVantageHistory(query: MarketQuery, key: string, fetcher: typeof fetch = fetch): Promise<HistoricalSeries> {
+  const params = new URLSearchParams({ apikey: key, outputsize: "compact", datatype: "json" });
+  if (query.asset === "stock") { params.set("function", "TIME_SERIES_DAILY"); params.set("symbol", query.symbol); }
+  else { const [from, to] = query.symbol.split("/"); params.set("function", "FX_DAILY"); params.set("from_symbol", from); params.set("to_symbol", to); }
+  const response = await fetcher("https://www.alphavantage.co/query?" + params.toString(), { signal: AbortSignal.timeout(12000), cache: "no-store" });
+  if (response.status === 429) throw new Error("PROVIDER_LIMIT");
+  if (!response.ok) throw new Error("PROVIDER_UNAVAILABLE");
+  return normalizeAlphaVantage(await response.json(), query);
+}
