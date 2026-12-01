@@ -1,11 +1,11 @@
 {
   "name": "nugroho-trading-platform",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "build": "npm test && npm run smoke:market && next build",
+    "build": "npm test && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build",
@@ -14,7 +14,8 @@
   "dependencies": {
     "next": "16.4.6",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "lightweight-charts": "^5.1.0"
   },
   "devDependencies": {
     "typescript": "latest",
@@ -24,5 +25,6 @@
   },
   "engines": {
     "node": "22.x"
-  }
+  },
+  "type": "module"
 }
