@@ -1,0 +1,103 @@
+import {spawn} from "node:child_process";
+import assert from "node:assert/strict";
+import {setTimeout as pause} from "node:timers/promises";
+import {chromium} from "playwright";
+
+const port=3099,base="http://127.0.0.1:"+port;
+const server=spawn("./node_modules/.bin/next",["start","-p",String(port)],{
+  cwd:process.cwd(),env:{...process.env,NODE_ENV:"production"},
+  stdio:["ignore","pipe","pipe"]
+});
+let serverLog="";
+server.stdout.on("data",chunk=>{serverLog+=String(chunk).slice(0,3000)});
+server.stderr.on("data",chunk=>{serverLog+=String(chunk).slice(0,3000)});
+let browser;
+try{
+  let ready=false;
+  for(let i=0;i<100;i++){
+    try{const r=await fetch(base,{signal:AbortSignal.timeout(900)});
+      if(r.ok){ready=true;break;}
+    }catch{/* start-up */}
+    await pause(250);
+  }
+  assert.ok(ready,"Next.js local server did not start: "+serverLog.slice(-1200));
+  browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
+  const context=await browser.newContext({
+    viewport:{width:1440,height:850},
+    permissions:["clipboard-read","clipboard-write"]
+  });
+  const page=await context.newPage();
+  const exceptions=[];
+  page.on("pageerror",err=>exceptions.push(String(err)));
+  const now=Date.now();
+  const start=Math.floor(now/60000)*60000-121*60000;
+  const candles=Array.from({length:121},(_,i)=>{
+    const price=3650+Math.sin(i/9)*8+i/60;
+    return {date:new Date(start+i*60000).toISOString(),open:price-.2,
+      high:price+.8,low:price-1.1,close:price,volume:100};
+  });
+  const fakeSeries={
+    provider:"biquote",asset:"commodity",symbol:"XAU/USD",
+    interval:"1min",dataType:"HISTORICAL_INTRADAY",
+    indicative:true,candles,currentCandle:candles.at(-1)
+  };
+  await page.route("**/api/preview/market?**",async route=>{
+    await route.fulfill({status:200,contentType:"application/json",
+      body:JSON.stringify({data:fakeSeries})});
+  });
+  await page.goto(base+"/?autoHistory=off",{waitUntil:"domcontentloaded",timeout:30000});
+  await page.locator(".brand").waitFor({timeout:15000});
+  assert.match(await page.locator(".brand").innerText(),/NTP/);
+
+  // A manual, empty-by-default watchlist must only contain starred symbols.
+  assert.equal(await page.locator(".watchItem").count(),0);
+  await page.locator(".starToggle").click();
+  assert.equal(await page.locator(".watchItem").count(),1);
+  await page.locator(".watchRemove").click();
+  assert.equal(await page.locator(".watchItem").count(),0);
+
+  // Open live XAU/USD using a local mocked OHLCV provider, not invented market data presented to users.
+  await page.getByRole("button",{name:"Emas Live"}).click();
+  await page.locator(".chartFrame").first().waitFor({timeout:15000});
+  await page.waitForFunction(()=>document.querySelector(".quote")?.textContent?.includes("365"),{timeout:15000});
+
+  // Change language and ensure the navigation really updates.
+  await page.getByRole("combobox",{name:"Language"}).selectOption("en");
+  assert.equal(await page.locator(".navTabs button").first().innerText(),"Chart");
+  await page.getByRole("combobox",{name:"Language"}).selectOption("id");
+
+  // Pine settings modal should expose grouped inputs and persist manually changed values.
+  await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
+  await page.getByRole("button",{name:"⚙ Pengaturan"}).click();
+  await page.locator(".pineModal").waitFor({timeout:15000});
+  assert.ok((await page.locator(".pineModalTabs").innerText()).includes("Visibilitas"));
+  const fast=page.locator(".pineModalContent").getByLabel("Fast",{exact:true});
+  await fast.fill("11");
+  await page.locator(".pineModalFooter").getByRole("button",{name:/Terapkan/}).click();
+  await page.getByText(/PASS — indikator subset dihitung memakai input yang dipilih/).waitFor({timeout:15000});
+
+  // Open the actual overlay settings on the chart, recheck changed input and styles.
+  await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
+  await page.locator(".pineActiveToolbar").waitFor({timeout:15000});
+  await page.locator(".pineActiveToolbar button").filter({hasText:"Pengaturan"}).click();
+  assert.equal(await page.locator(".pineModalContent").getByLabel("Fast",{exact:true}).inputValue(),"11");
+  await page.locator(".pineModalTabs").getByRole("button",{name:"Corak"}).click();
+  assert.ok((await page.locator(".pineStyleRow").count())>=2);
+  await page.locator(".pineModalTabs").getByRole("button",{name:"Visibilitas"}).click();
+  assert.ok((await page.locator(".pineSettingCheck").count())>=2);
+  await page.locator(".pineModalFooter").getByRole("button",{name:"Batal"}).click();
+
+  // Fullscreen control should make the chart the document's full screen element on Chromium.
+  const fullscreen=page.locator(".chartToolActions button").filter({hasText:"Full"}).first();
+  await fullscreen.click();
+  await page.waitForFunction(()=>Boolean(document.fullscreenElement),{timeout:5000});
+  assert.equal(await page.locator(".chartFullscreen").count(),1);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>!document.fullscreenElement,{timeout:5000});
+
+  assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
+  console.log("BROWSER_SMOKE_PASS: watchlist, language, mock M1 chart, Pine inputs, settings tabs, fullscreen");
+}finally{
+  if(browser)await browser.close();
+  server.kill("SIGTERM");
+}
