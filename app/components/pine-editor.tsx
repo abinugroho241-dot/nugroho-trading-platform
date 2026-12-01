@@ -11,10 +11,11 @@ type Props={
   onApply:(program:PineProgram)=>void;
   onReset:()=>void;
   onInputChange:(key:string,value:number)=>void;
+  onPlotStyleChange:(index:number,style:{color?:string;width?:number})=>void;
 };
 const EDITOR_KEY="ntp-pine-editor-v1",VERSIONS_KEY="ntp-pine-versions-v1";
 
-export default function PineEditor({candles,program,overrides,onApply,onReset,onInputChange}:Props){
+export default function PineEditor({candles,program,overrides,onApply,onReset,onInputChange,onPlotStyleChange}:Props){
   const [source,setSource]=useState(DEFAULT_PINE);
   const [message,setMessage]=useState("Pine subset: ta.sma, ta.ema, ta.rsi(close), input.int, plot, indicator.");
   const [versions,setVersions]=useState<Version[]>([]);
@@ -72,6 +73,25 @@ export default function PineEditor({candles,program,overrides,onApply,onReset,on
             value={overrides[input.key]??input.value}
             onChange={e=>{const n=Number(e.target.value);if(Number.isInteger(n)&&n>=input.min&&n<=input.max)onInputChange(input.key,n)}}/>
         </label>)}
+      </div>
+      <h3>Warna dan ketebalan garis</h3>
+      <div className="settingsGrid">
+        {program.plots.map((plot,index)=><div className="indicatorCard" key={index}>
+          <strong>{plot.title}</strong>
+          <div className="indicatorSettings">
+            <label>Warna
+              <input aria-label={"Warna "+plot.title} type="color" value={plot.color}
+                onChange={e=>onPlotStyleChange(index,{color:e.target.value})}/>
+            </label>
+            <label>Tebal garis
+              <select aria-label={"Tebal garis "+plot.title} value={plot.width}
+                onChange={e=>onPlotStyleChange(index,{width:Number(e.target.value)})}>
+                <option value="1">1 px</option><option value="2">2 px</option>
+                <option value="3">3 px</option><option value="4">4 px</option>
+              </select>
+            </label>
+          </div>
+        </div>)}
       </div>
       <button type="button" onClick={()=>{onReset();setMessage("Indikator Pine dilepas dari grafik.")}}>Hapus Pine dari grafik</button>
     </div>}
