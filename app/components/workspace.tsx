@@ -210,7 +210,24 @@ export default function Workspace(){
         onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/>
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
-        tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}/>{allCandles.length>2500&&<div className="controls">
+        tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
+        onTradePriceChange={(field,price)=>setTradeBox(v=>{
+          if(!v)return v;
+          const p=Math.round(price*100000)/100000;
+          if(field==="entry"){
+            const delta=p-v.entry;
+            const target=v.takeProfit+delta;
+            const stop=v.stopLoss+delta;
+            if(target<=0||stop<=0)return v;
+            return {...v,entry:p,takeProfit:target,stopLoss:stop};
+          }
+          if(field==="takeProfit"){
+            if(v.side==="long"?p<=v.entry:p>=v.entry)return v;
+            return {...v,takeProfit:p};
+          }
+          if(v.side==="long"?p>=v.entry:p<=v.entry)return v;
+          return {...v,stopLoss:p};
+        })}/>{allCandles.length>2500&&<div className="controls">
         <button type="button" onClick={()=>setViewOffset(v=>Math.min(allCandles.length-2500,v+2500))} disabled={chartStart===0}>← 2.500 candle sebelumnya</button>
         <button type="button" onClick={()=>setViewOffset(v=>Math.max(0,v-2500))} disabled={viewOffset===0}>2.500 candle berikutnya →</button>
         <button type="button" onClick={()=>setViewOffset(0)} disabled={viewOffset===0}>Ke candle terbaru</button>
