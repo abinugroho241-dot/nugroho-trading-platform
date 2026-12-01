@@ -1,14 +1,14 @@
 /** Normalized, serializable Pine drawings. All positions come from the execution result. */
 export type PineDrawingBox={
- id:number;from:number;to:number;top:number;bottom:number;
+ id:number;from:number;to:number;fromIndex?:number;toIndex?:number;top:number;bottom:number;
  background:string;border:string;borderWidth:number;text:string;
 };
 export type PineDrawingLine={
- id:number;from:number;to:number;startPrice:number;endPrice:number;
+ id:number;from:number;to:number;fromIndex?:number;toIndex?:number;startPrice:number;endPrice:number;
  color:string;width:number;style:string;
 };
 export type PineDrawingLabel={
- id:number;at:number;price:number;text:string;
+ id:number;at:number;atIndex?:number;price:number;text:string;
  color:string;textColor:string;style:string;
 };
 export type PineCompletedTrade={
@@ -45,9 +45,14 @@ function resolveX(raw:unknown,xloc:unknown,barTimes:number[]):number|null{
   const stamp=x>1e11?Math.floor(x/1000):x;
   return barTimes.includes(stamp)?stamp:null;
  }
- if(!Number.isInteger(x)||x<0||x>=barTimes.length)return null;
- return barTimes[x];
+ if(!Number.isInteger(x)||x<0||x>barTimes.length+500)return null;
+ // Future bar_index is a legitimate Pine drawing coordinate. The chart uses
+ // logicalToCoordinate(index); lastTime is only a backward-compatible proxy.
+ return barTimes[Math.min(x,barTimes.length-1)];
 }
+const logical=(raw:unknown,xloc:unknown):number|undefined=>
+ typeof xloc==="string"&&xloc.includes("time")?undefined:typeof raw==="number"&&
+ Number.isInteger(raw)?raw:undefined;
 const finiteValues=(...v:(number|null)[])=>v.every(x=>x!==null&&Number.isFinite(x));
 const takeRaw=(value:unknown,limit:number):RawDrawing[]=>
  Array.isArray(value)?value.filter((x):x is RawDrawing=>x!==null&&typeof x==="object"&&!Array.isArray(x)).slice(-limit):[];
@@ -63,7 +68,9 @@ export function normalizePineDrawings(
   if(!finiteValues(from,to,top,bottom)||!positive(top)||!positive(bottom))continue;
   if(from!>to!)continue;
   boxes.push({
-   id:num(obj.id)??boxes.length,from:from!,to:to!,top:Math.max(top!,bottom!),bottom:Math.min(top!,bottom!),
+   id:num(obj.id)??boxes.length,from:from!,to:to!,
+   fromIndex:logical(obj.left,obj.xloc),toIndex:logical(obj.right,obj.xloc),
+   top:Math.max(top!,bottom!),bottom:Math.min(top!,bottom!),
    background:normalizeDrawingColor(obj.bgcolor,"#2962ff26"),
    border:normalizeDrawingColor(obj.border_color,"#64748b"),
    borderWidth:Math.max(0,Math.min(3,num(obj.border_width)??1)),
@@ -77,6 +84,7 @@ export function normalizePineDrawings(
   const startPrice=num(obj.y1),endPrice=num(obj.y2);
   if(!finiteValues(from,to,startPrice,endPrice)||!positive(startPrice)||!positive(endPrice))continue;
   lines.push({id:num(obj.id)??lines.length,from:from!,to:to!,
+   fromIndex:logical(obj.x1,obj.xloc),toIndex:logical(obj.x2,obj.xloc),
    startPrice:startPrice!,endPrice:endPrice!,
    color:normalizeDrawingColor(obj.color,"#38bdf8"),
    width:Math.max(1,Math.min(4,num(obj.width)??1)),
@@ -90,7 +98,7 @@ export function normalizePineDrawings(
   const text=cleanText(obj.text,45).trim();
   if(!text)continue;
   labels.push({
-   id:num(obj.id)??labels.length,at:at!,price:price!,text,
+   id:num(obj.id)??labels.length,at:at!,atIndex:logical(obj.x,obj.xloc),price:price!,text,
    color:normalizeDrawingColor(obj.color,"#334155"),
    textColor:normalizeDrawingColor(obj.textcolor,"#ffffff"),
    style:cleanText(obj.style,24)
