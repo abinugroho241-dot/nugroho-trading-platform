@@ -90,10 +90,10 @@ try{
   // Fullscreen control should make the chart the document's full screen element on Chromium.
   const fullscreen=page.locator(".chartToolActions button").filter({hasText:"Full"}).first();
   await fullscreen.click();
-  await page.waitForFunction(()=>Boolean(document.fullscreenElement),{timeout:5000});
+  await page.waitForFunction(()=>Boolean(document.fullscreenElement),null,{timeout:5000});
   assert.equal(await page.locator(".chartFullscreen").count(),1);
-  await page.keyboard.press("Escape");
-  await page.waitForFunction(()=>!document.fullscreenElement,{timeout:5000});
+  await page.locator(".chartToolActions button").filter({hasText:"Exit"}).click();
+  await page.waitForFunction(()=>!document.fullscreenElement,null,{timeout:5000});
 
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
   console.log("BROWSER_SMOKE_PASS: watchlist, language, mock M1 chart, Pine inputs, settings tabs, fullscreen");
