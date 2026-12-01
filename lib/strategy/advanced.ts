@@ -1,19 +1,15 @@
 import type { Candle } from "../market/types";
-import { sma,indicator } from "../indicators/engine.ts";
-export type StrategyConfig={rule:"SMA_CROSS"|"RSI_REVERSAL";direction:"LONG"|"SHORT"|"BOTH";fast:number;slow:number;period:number;allocationPct:number;stopPct:number;targetPct:number;feeBps:number;spreadBps:number;slippageBps:number};
+import {indicatorSignals,indicatorRules,type IndicatorRule} from "./indicator-signals.ts";
+export type StrategyConfig={rule:IndicatorRule;direction:"LONG"|"SHORT"|"BOTH";fast:number;slow:number;period:number;allocationPct:number;stopPct:number;targetPct:number;feeBps:number;spreadBps:number;slippageBps:number};
 type Direction=1|-1;
 type Position={side:Direction;entry:number;entryDate:string;qty:number;fee:number;stop:number;target:number};
 export function runAdvanced(c:Candle[],config:StrategyConfig,initial=10000){
   const {rule,direction,fast,slow,period,allocationPct,stopPct,targetPct,feeBps,spreadBps,slippageBps}=config;
   const bounded=(v:number,min:number,max:number)=>Number.isFinite(v)&&v>=min&&v<=max;
-  if(!["SMA_CROSS","RSI_REVERSAL"].includes(rule)||!["LONG","SHORT","BOTH"].includes(direction)||!Number.isInteger(fast)||!Number.isInteger(slow)||fast<2||slow<=fast||slow>200||!Number.isInteger(period)||period<2||period>200||!bounded(allocationPct,1,100)||!bounded(stopPct,0,50)||!bounded(targetPct,0,99)||![feeBps,spreadBps,slippageBps].every(v=>bounded(v,0,1000))||!bounded(initial,1,1e12)||c.length<(rule==="SMA_CROSS"?slow+2:period+2))throw Error("Invalid strategy parameters or insufficient data");
-  const closes=c.map(x=>x.close),a=sma(closes,fast),b=sma(closes,slow),rsi=indicator("RSI",c,period).lines.RSI;
-  function signal(i:number):Direction|0{
-    if(i<1)return 0;
-    if(rule==="SMA_CROSS"){if(a[i]===null||b[i]===null||a[i-1]===null||b[i-1]===null)return 0;if(a[i-1]!<=b[i-1]!&&a[i]!>b[i]!)return 1;if(a[i-1]!>=b[i-1]!&&a[i]!<b[i]!)return -1;}
-    else {if(rsi[i]===null||rsi[i-1]===null)return 0;if(rsi[i-1]!<=30&&rsi[i]!>30)return 1;if(rsi[i-1]!>=70&&rsi[i]!<70)return -1;}
-    return 0;
-  }
+  if(!indicatorRules.some(x=>x.id===rule)||!["LONG","SHORT","BOTH"].includes(direction)||!Number.isInteger(fast)||!Number.isInteger(slow)||fast<2||slow<=fast||slow>200||!Number.isInteger(period)||period<2||period>200||!bounded(allocationPct,1,100)||!bounded(stopPct,0,50)||!bounded(targetPct,0,99)||![feeBps,spreadBps,slippageBps].every(v=>bounded(v,0,1000))||!bounded(initial,1,1e12)||c.length<Math.max(slow,period,35)+2)throw Error("Invalid strategy parameters or insufficient data");
+  // Signal at close[i-1] is executed at open[i]; no look-ahead of future bars.
+  const signals=indicatorSignals(c,rule,fast,slow,period);
+  const signal=(i:number):Direction|0=>i>=0&&i<signals.length?(signals[i] as Direction|0):0;
   const fee=feeBps/10000,friction=(spreadBps/2+slippageBps)/10000;
   let balance=initial,position:Position|null=null,peak=initial,drawdown=0;
   const trades:{side:"LONG"|"SHORT";entryDate:string;exitDate:string;entry:number;exit:number;quantity:number;pnl:number;reason:string}[]=[],equity:{date:string;value:number}[]=[];
