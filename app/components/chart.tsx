@@ -1,12 +1,13 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {createChart,CandlestickSeries,LineSeries,BarSeries,AreaSeries,HistogramSeries,
+import {createChart,createSeriesMarkers,CandlestickSeries,LineSeries,BarSeries,AreaSeries,HistogramSeries,
   ColorType,type Time,type UTCTimestamp,type IChartApi} from "lightweight-charts";
 import type {Candle} from "../../lib/market/types";
 import type {Values} from "../../lib/indicators/engine";
 import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
 import {formatChartTimestamp,type ChartTimezone,type InterfaceLanguage} from "../../lib/chart/time";
 import {candleCountdown} from "../../lib/chart/candle-countdown";
+import type {RuntimePineSignal} from "../../lib/indicators/pine-runtime-adapter";
 import type {Interval} from "../../lib/market/types";
 export type Trace={name:string;values:Values;color?:string;width?:number};
 
@@ -22,11 +23,12 @@ type ChartProps={
   onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
   timezone?:ChartTimezone;language?:InterfaceLanguage;
   interval?:Interval;liveTickTime?:string;liveStatus?:string;
+  pineSignals?:RuntimePineSignal[];
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
   tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id",
-  interval="1min",liveTickTime,liveStatus
+  interval="1min",liveTickTime,liveStatus,pineSignals=[]
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
@@ -83,7 +85,22 @@ export default function Chart({
   let toY:((price:number)=>number|null)|null=null;
   let fromY:((coordinate:number)=>number|null)|null=null;
   if(!oscillator){
-   if(kind==="candles"){const s=chart.addSeries(CandlestickSeries,{upColor:"#22c55e",downColor:"#f43f5e",borderVisible:false,wickUpColor:"#22c55e",wickDownColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
+   if(kind==="candles"){const s=chart.addSeries(CandlestickSeries,{upColor:"#22c55e",downColor:"#f43f5e",borderVisible:false,wickUpColor:"#22c55e",wickDownColor:"#f43f5e"});
+     s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y);
+     if(pineSignals.length){
+       const validTimes=new Set(candles.map(bar=>chartTime(bar.date)));
+       const markers=pineSignals.filter(signal=>validTimes.has(signal.time as UTCTimestamp))
+         .slice(-350).sort((a,b)=>a.time-b.time)
+         .map(signal=>({
+           time:signal.time as UTCTimestamp,
+           position:signal.type==="BUY"?"belowBar" as const:"aboveBar" as const,
+           shape:signal.type==="BUY"?"arrowUp" as const:signal.type==="SELL"?"arrowDown" as const:"circle" as const,
+           color:signal.type==="BUY"?"#34d399":signal.type==="SELL"?"#fb7185":"#fbbf24",
+           text:signal.reason.slice(0,18),size:1
+         }));
+       if(markers.length)createSeriesMarkers(s,markers);
+     }
+   }
    else if(kind==="bar"){const s=chart.addSeries(BarSeries,{upColor:"#22c55e",downColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
    else if(kind==="area"){const s=chart.addSeries(AreaSeries,{lineColor:"#38bdf8",topColor:"rgba(56,189,248,.4)",bottomColor:"rgba(56,189,248,.02)"});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
    else{const s=chart.addSeries(LineSeries,{color:"#38bdf8",lineWidth:2});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
@@ -151,7 +168,7 @@ export default function Chart({
     draggingRef.current=null;
     recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;fromYRef.current=null;update.current=null;chart.remove();
   };
- },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight]);
+ },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight,pineSignals]);
  useEffect(()=>{
    if(live&&update.current&&(!candles.length||Date.parse(live.date)>=Date.parse(candles.at(-1)!.date))){
      update.current(live);
