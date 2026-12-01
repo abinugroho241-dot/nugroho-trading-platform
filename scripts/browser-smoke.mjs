@@ -76,6 +76,32 @@ try{
   const clockSecond=await page.locator(".chartLivePricePill span").textContent();
   assert.notEqual(clockFirst,clockSecond,"Live candle clock did not move with the price");
 
+  // Entry, TP and SL are chart drawings: move Entry by dragging its price handle.
+  await page.getByRole("button",{name:"+ Tambah Box TP/SL"}).click();
+  const entryHandle=page.locator(".tradeLine.entry");
+  await entryHandle.waitFor({timeout:10000});
+  const originalEntry=Number(await entryHandle.getAttribute("aria-valuenow"));
+  assert.ok(Number.isFinite(originalEntry)&&originalEntry>0);
+  const entryRect=await entryHandle.boundingBox();
+  assert.ok(entryRect&&entryRect.width>120&&entryRect.height>=20,"Entry handle must be easy to grab");
+  await page.mouse.move(entryRect.x+Math.min(entryRect.width-15,110),entryRect.y+entryRect.height/2);
+  await page.mouse.down();
+  await page.mouse.move(entryRect.x+Math.min(entryRect.width-15,110),entryRect.y-55,{steps:12});
+  await page.mouse.up();
+  const movedEntry=Number(await entryHandle.getAttribute("aria-valuenow"));
+  assert.ok(Math.abs(movedEntry-originalEntry)>.001,
+    "Draggable Entry did not move to the chart price");
+  const targetBefore=Number(await page.locator(".tradeLine.target").getAttribute("aria-valuenow"));
+  const stopBefore=Number(await page.locator(".tradeLine.stop").getAttribute("aria-valuenow"));
+  assert.ok(targetBefore>movedEntry&&stopBefore<movedEntry,"TP and SL must stay valid after moving Entry");
+  // Entry placement also supports click-to-select at an exact chart coordinate.
+  await page.getByRole("button",{name:/Tentukan ENTRY di chart/}).click();
+  await page.locator(".chartCanvas canvas").first().click({position:{x:280,y:180}});
+  const selectedEntry=Number(await entryHandle.getAttribute("aria-valuenow"));
+  assert.ok(Math.abs(selectedEntry-movedEntry)>.001,
+    "Selecting Entry by price-point click did not change the entry");
+  assert.equal(await page.locator(".tradeDragCurrentPrice").count(),1);
+
   // Change language and ensure the navigation really updates.
   await page.getByRole("combobox",{name:"Language"}).selectOption("en");
   assert.equal(await page.locator(".navTabs button").first().innerText(),"Chart");
@@ -135,7 +161,7 @@ if ta.crossunder(fastMA,slowMA)
   await page.locator(".pineActiveToolbar").waitFor({timeout:15000});
 
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
-  console.log("BROWSER_SMOKE_PASS: star watchlist, languages, real Chromium mock feed countdown, Pine manual settings, fullscreen, experimental strategy browser worker");
+  console.log("BROWSER_SMOKE_PASS: draggable precise Entry TP SL, live candle countdown, watchlist, language, Pine settings, fullscreen and strategy worker");
 }finally{
   if(browser)await browser.close();
   server.kill("SIGTERM");
