@@ -1,0 +1,63 @@
+import type {Candle} from "../market/types";
+import {PineScriptRunner} from "@quanttrade/pinescript";
+
+export type RuntimePinePlot={name:string;color:string;width:number;values:(number|null)[]};
+export type RuntimePineSignal={time:number;type:"BUY"|"SELL"|"CLOSE";reason:string};
+export type RuntimePineResult={
+  name:string;plots:RuntimePinePlot[];signals:RuntimePineSignal[];
+  strategyMetrics?:{netProfit:number;winRate:number;profitFactor:number;maxDrawdown:number;totalTrades:number};
+  observations:number;
+  caveat:string;
+};
+const colors:Record<string,string>={aqua:"#22d3ee",orange:"#f97316",green:"#22c55e",
+  red:"#ef4444",blue:"#3b82f6",yellow:"#facc15",lime:"#84cc16",
+  purple:"#a855f7",white:"#e2e8f0",fuchsia:"#e879f9",teal:"#14b8a6"};
+export function normalizePineColor(color:string):string{
+  if(/^#[0-9a-f]{6}$/i.test(color))return color;
+  const key=color.toLowerCase().replace(/^color\./,"");
+  return colors[key]??"#38bdf8";
+}
+export function runPineRuntime(
+  source:string,candles:Candle[],inputs:Record<string,number|string|boolean>
+):RuntimePineResult{
+  if(typeof source!=="string"||source.length>200000)throw Error("PINE_SOURCE_LIMIT");
+  if(!Array.isArray(candles)||candles.length<10||candles.length>5000)
+    throw Error("PINE_BAR_LIMIT_10_TO_5000");
+  if(Object.keys(inputs).length>120)throw Error("PINE_INPUT_LIMIT");
+  const bars=candles.map(c=>{
+    const time=Date.parse(c.date)/1000;
+    if(!Number.isFinite(time)||![c.open,c.high,c.low,c.close].every(Number.isFinite))
+      throw Error("INVALID_PINE_CANDLE");
+    return {time,open:c.open,high:c.high,low:c.low,close:c.close,volume:c.volume??0};
+  });
+  for(let i=1;i<bars.length;i++)if(bars[i].time<=bars[i-1].time)
+    throw Error("NON_MONOTONIC_PINE_CANDLES");
+  const validation=PineScriptRunner.validate(source);
+  if(!validation.valid)throw Error("PINE_COMPILATION: "+validation.errors.slice(0,4).join(" | ").slice(0,900));
+  const result=PineScriptRunner.run(source,bars,inputs);
+  if(!result.success)throw Error("PINE_RUNTIME: "+result.errors.slice(0,4).join(" | ").slice(0,900));
+  const index=new Map(bars.map((b,i)=>[b.time,i]));
+  const plots=(result.plots??[]).slice(0,12).map((p,indexNum)=>{
+    const values:(number|null)[]=new Array(candles.length).fill(null);
+    for(const point of p.data??[]){
+      const i=index.get(point.time);
+      if(i!==undefined&&Number.isFinite(point.value))values[i]=point.value;
+    }
+    return {name:p.title||"Pine "+(indexNum+1),color:normalizePineColor(p.color||""),
+      width:Math.max(1,Math.min(4,Math.floor(p.linewidth??2))),values};
+  });
+  const signals=(result.signals??[]).slice(0,1500).flatMap(s=>
+    Number.isFinite(s.timestamp)&&["BUY","SELL","CLOSE"].includes(s.type)?
+      [{time:s.timestamp,type:s.type,reason:String(s.reason||"").slice(0,70)}]:[]);
+  const raw=result.strategyMetrics;
+  const metrics=raw?{
+    netProfit:Number(raw.netProfit),winRate:Number(raw.winRate),
+    profitFactor:Number(raw.profitFactor),maxDrawdown:Number(raw.maxDrawdown),
+    totalTrades:Number(raw.totalTrades)
+  }:undefined;
+  return {
+    name:result.strategyName||"Pine",
+    plots,signals,strategyMetrics:metrics,observations:bars.length,
+    caveat:"Experimental MIT Pine execution. Not TradingView parity. Research only; 5,000-bar limit, historical data source and broker assumptions differ."
+  };
+}
