@@ -4,6 +4,9 @@ on:
     branches:
       - feature/market-data-engine
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
 permissions:
   contents: read
 jobs:
@@ -12,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     concurrency:
-      group: ntp-preview-validation
+      group: ntp-preview-validation-${{ github.ref }}
       cancel-in-progress: true
     steps:
       - name: Checkout preview branch
