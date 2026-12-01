@@ -16,18 +16,22 @@ type ChartProps={
   candles:Candle[];traces:Trace[];kind?:"candles"|"line"|"bar"|"area";
   dark?:boolean;volume?:boolean;oscillator?:boolean;live?:Candle;
   tradeBox?:TradeBox|null;onPickPrice?:(price:number)=>void;pickPriceEnabled?:boolean;
+  onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
-  tradeBox,onPickPrice,pickPriceEnabled=false
+  tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const chartRef=useRef<IChartApi|null>(null),toYRef=useRef<((price:number)=>number|null)|null>(null);
+ const fromYRef=useRef<((coordinate:number)=>number|null)|null>(null);
+ const draggingRef=useRef<"entry"|"takeProfit"|"stopLoss"|null>(null);
+ const changeRef=useRef(onTradePriceChange);
  const recomputeRef=useRef<()=>void>(()=>{});
  const tradeRef=useRef(tradeBox),pickRef=useRef(onPickPrice),enabledRef=useRef(pickPriceEnabled);
  const [box,setBox]=useState<BoxPixels|null>(null);
  useEffect(()=>{tradeRef.current=tradeBox;recomputeRef.current()},[tradeBox]);
- useEffect(()=>{pickRef.current=onPickPrice;enabledRef.current=pickPriceEnabled},[onPickPrice,pickPriceEnabled]);
+ useEffect(()=>{pickRef.current=onPickPrice;enabledRef.current=pickPriceEnabled;changeRef.current=onTradePriceChange},[onPickPrice,pickPriceEnabled,onTradePriceChange]);
  useEffect(()=>{
   if(!container.current)return;
   const background=dark?"#0c1424":"#ffffff",fg=dark?"#b5c3d8":"#26324a",grid=dark?"#1c2a3d":"#e6edf5";
@@ -39,18 +43,19 @@ export default function Chart({
   });
   chartRef.current=chart;
   let toY:((price:number)=>number|null)|null=null;
+  let fromY:((coordinate:number)=>number|null)|null=null;
   if(!oscillator){
-   if(kind==="candles"){const s=chart.addSeries(CandlestickSeries,{upColor:"#22c55e",downColor:"#f43f5e",borderVisible:false,wickUpColor:"#22c55e",wickDownColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p)}
-   else if(kind==="bar"){const s=chart.addSeries(BarSeries,{upColor:"#22c55e",downColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p)}
-   else if(kind==="area"){const s=chart.addSeries(AreaSeries,{lineColor:"#38bdf8",topColor:"rgba(56,189,248,.4)",bottomColor:"rgba(56,189,248,.02)"});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p)}
-   else{const s=chart.addSeries(LineSeries,{color:"#38bdf8",lineWidth:2});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p)}
+   if(kind==="candles"){const s=chart.addSeries(CandlestickSeries,{upColor:"#22c55e",downColor:"#f43f5e",borderVisible:false,wickUpColor:"#22c55e",wickDownColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
+   else if(kind==="bar"){const s=chart.addSeries(BarSeries,{upColor:"#22c55e",downColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
+   else if(kind==="area"){const s=chart.addSeries(AreaSeries,{lineColor:"#38bdf8",topColor:"rgba(56,189,248,.4)",bottomColor:"rgba(56,189,248,.02)"});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
+   else{const s=chart.addSeries(LineSeries,{color:"#38bdf8",lineWidth:2});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
    if(volume&&candles.some(c=>c.volume!==null)){
      const v=chart.addSeries(HistogramSeries,{priceScaleId:"",priceFormat:{type:"volume"},color:"#64748b"});
      v.priceScale().applyOptions({scaleMargins:{top:.82,bottom:0}});
      v.setData(candles.flatMap(c=>c.volume===null?[]:[{time:chartTime(c.date),value:c.volume,color:c.close>=c.open?"rgba(34,197,94,.45)":"rgba(244,63,94,.45)"}]));
    }
   }
-  toYRef.current=toY;
+  toYRef.current=toY;fromYRef.current=fromY;
   for(let i=0;i<traces.length;i++){
     const t=traces[i],width=Math.max(1,Math.min(4,t.width??2)) as 1|2|3|4;
     chart.addSeries(LineSeries,{title:t.name,color:t.color??colors[i%colors.length],
@@ -78,24 +83,28 @@ export default function Chart({
   const observer=new ResizeObserver(recompute);
   observer.observe(container.current);
   chart.subscribeClick(param=>{
-    if(!enabledRef.current||!pickRef.current||!param.point||!toYRef.current)return;
-    // coordinateToPrice is the inverse of priceToCoordinate on the active series.
-    // Resolve via monotonic binary search to support candle, line and area modes.
-    const y=param.point.y;
-    let low=0.000001,high=Math.max(1000000,...candles.slice(-10).map(c=>c.high*10));
-    for(let i=0;i<54;i++){
-      const mid=(low+high)/2,at=toYRef.current(mid);
-      if(at===null)return;
-      if(at>y)low=mid;else high=mid;
-    }
-    const picked=(low+high)/2;
-    if(Number.isFinite(picked)&&picked>0)pickRef.current(picked);
+    if(!enabledRef.current||!pickRef.current||!param.point||!fromYRef.current)return;
+    const price=fromYRef.current(param.point.y);
+    if(price!==null&&Number.isFinite(price)&&price>0)pickRef.current(price);
   });
+  const move=(e:PointerEvent)=>{
+    const field=draggingRef.current;
+    if(!field||!container.current||!fromYRef.current||!changeRef.current)return;
+    const rect=container.current.getBoundingClientRect();
+    const price=fromYRef.current(e.clientY-rect.top);
+    if(price!==null&&Number.isFinite(price)&&price>0)changeRef.current(field,price);
+  };
+  const end=()=>{draggingRef.current=null};
+  window.addEventListener("pointermove",move);
+  window.addEventListener("pointerup",end);
+  window.addEventListener("blur",end);
   chart.timeScale().fitContent();
   recompute();
   return()=>{
     observer.disconnect();chart.timeScale().unsubscribeVisibleLogicalRangeChange(recompute);
-    recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;update.current=null;chart.remove();
+    window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("blur",end);
+    draggingRef.current=null;
+    recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;fromYRef.current=null;update.current=null;chart.remove();
   };
  },[candles,traces,kind,dark,volume,oscillator]);
  useEffect(()=>{if(live&&update.current&&(!candles.length||Date.parse(live.date)>Date.parse(candles.at(-1)!.date)))update.current(live)},[live,candles,traces,kind,dark,volume,oscillator]);
@@ -105,9 +114,9 @@ export default function Chart({
      width:box.width,height:Math.abs(box.targetY-box.entryY)}}/>
    <div className="tradeZone risk" style={{left:box.left,top:box.topOffset+Math.min(box.entryY,box.stopY),
      width:box.width,height:Math.abs(box.stopY-box.entryY)}}/>
-   <div className="tradeLine target" style={{left:box.left,top:box.topOffset+box.targetY,width:box.width}}>TP {fmt(tradeBox.takeProfit)}</div>
-   <div className="tradeLine entry" style={{left:box.left,top:box.topOffset+box.entryY,width:box.width}}>ENTRY {fmt(tradeBox.entry)} • R:R 1:{box.rr.toFixed(2)}</div>
-   <div className="tradeLine stop" style={{left:box.left,top:box.topOffset+box.stopY,width:box.width}}>SL {fmt(tradeBox.stopLoss)}</div>
+   <div className="tradeLine target" style={{left:box.left,top:box.topOffset+box.targetY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="takeProfit"}}>TP {fmt(tradeBox.takeProfit)}</div>
+   <div className="tradeLine entry" style={{left:box.left,top:box.topOffset+box.entryY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="entry"}}>ENTRY {fmt(tradeBox.entry)} • R:R 1:{box.rr.toFixed(2)}</div>
+   <div className="tradeLine stop" style={{left:box.left,top:box.topOffset+box.stopY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="stopLoss"}}>SL {fmt(tradeBox.stopLoss)}</div>
   </>:null;
  return <div className={"chartFrame"+(pickPriceEnabled?" picking":"")}>
    <div className="chartCanvas" ref={container} style={{height:oscillator?205:420}}/>
