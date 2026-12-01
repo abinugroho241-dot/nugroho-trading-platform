@@ -1,5 +1,2 @@
-export const dynamic = "force-dynamic";
-export function GET() {
-  const configured = Boolean(process.env.ALPHA_VANTAGE_API_KEY && process.env.NTP_ACCESS_TOKEN && process.env.NTP_ACCESS_TOKEN.length >= 32);
-  return Response.json({ providers: [{ id: "alpha-vantage", status: "NOT CONNECTED", configuration: configured ? "CONFIGURED_NOT_VERIFIED" : "MISSING_CONFIGURATION", supported: ["stock", "forex"], intervals: ["1d"], dataType: "END_OF_DAY" }], realTime: false }, { headers: { "Cache-Control": "no-store" } });
-}
+export const dynamic="force-dynamic";
+export function GET(){const owner=Boolean(process.env.NTP_ACCESS_TOKEN&&process.env.NTP_ACCESS_TOKEN.length>=32);const make=(id:string,key:string|undefined,markets:string[],intervals:string[])=>({id,status:"NOT CONNECTED",configuration:key&&owner?"CONFIGURED_NOT_VERIFIED":"MISSING_CONFIGURATION",supported:markets,intervals});return Response.json({providers:[make("alpha-vantage",process.env.ALPHA_VANTAGE_API_KEY,["stock","forex"],["1d","1w","1mo"]),make("twelve-data",process.env.TWELVE_DATA_API_KEY,["stock","forex","commodity","IDX (entitlement required)"],["1min","5min","15min","30min","45min","1h","2h","4h","8h","1d","1w","1mo"])],realTime:false},{headers:{"Cache-Control":"no-store"}});}
