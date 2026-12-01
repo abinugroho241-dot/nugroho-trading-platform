@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {createChart,createSeriesMarkers,CandlestickSeries,LineSeries,BarSeries,AreaSeries,HistogramSeries,
   ColorType,type Time,type UTCTimestamp,type IChartApi} from "lightweight-charts";
 import type {Candle} from "../../lib/market/types";
@@ -67,6 +67,9 @@ export default function Chart({
  const recomputeRef=useRef<()=>void>(()=>{});
  const tradeRef=useRef(tradeBox),pickRef=useRef(onPickPrice),enabledRef=useRef(pickPriceEnabled);
  const [box,setBox]=useState<BoxPixels|null>(null);
+ const [pickPreview,setPickPreview]=useState<{top:number;price:number}|null>(null);
+ const pickMode=pickPriceEnabled&&!oscillator;
+ useEffect(()=>{if(!pickMode)setPickPreview(null)},[pickMode]);
  useEffect(()=>{tradeRef.current=tradeBox;recomputeRef.current()},[tradeBox]);
  useEffect(()=>{pickRef.current=onPickPrice;enabledRef.current=pickPriceEnabled;changeRef.current=onTradePriceChange},[onPickPrice,pickPriceEnabled,onTradePriceChange]);
  useEffect(()=>{
@@ -151,12 +154,21 @@ export default function Chart({
     if(price!==null&&Number.isFinite(price)&&price>0)changeRef.current(field,price);
   };
   const end=()=>{draggingRef.current=null};
+  const cancel=()=>{draggingRef.current=null};
   window.addEventListener("pointermove",move);
   window.addEventListener("pointerup",end);
+  window.addEventListener("pointercancel",cancel);
   window.addEventListener("blur",end);
   chart.subscribeCrosshairMove(param=>{
     if(oscillator)return;
-    setHoverTime(param.time?formatChartTimestamp(param.time,timezone,language,"full"):null);
+    const text=param.time?formatChartTimestamp(param.time,timezone,language,"full"):null;
+    setHoverTime(prev=>prev===text?prev:text);
+    if(!enabledRef.current||!param.point||!fromYRef.current||!container.current)return;
+    const price=fromYRef.current(param.point.y);
+    if(price===null||!Number.isFinite(price)||price<=0)return;
+    const next={top:Math.round(container.current.offsetTop+param.point.y),
+      price:Math.round(price*100000)/100000};
+    setPickPreview(old=>old&&old.top===next.top&&old.price===next.price?old:next);
   });
   chart.timeScale().fitContent();
   if(candles.length>120)chart.timeScale().setVisibleLogicalRange({
@@ -165,12 +177,13 @@ export default function Chart({
   recompute();
   return()=>{
     observer.disconnect();chart.timeScale().unsubscribeVisibleLogicalRangeChange(recompute);
-    window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);window.removeEventListener("blur",end);
+    window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);
+    window.removeEventListener("pointercancel",cancel);window.removeEventListener("blur",end);
     draggingRef.current=null;
     recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;fromYRef.current=null;update.current=null;chart.remove();
   };
  },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight,pineSignals]);
- useEffect(()=>{
+ useLayoutEffect(()=>{
    if(live&&update.current&&(!candles.length||Date.parse(live.date)>=Date.parse(candles.at(-1)!.date))){
      update.current(live);
    }
@@ -178,21 +191,49 @@ export default function Chart({
      const y=toYRef.current(live.close);
      setPriceY(y===null?null:container.current.offsetTop+y);
    }else setPriceY(null);
+   if(tradeRef.current?.enabled)recomputeRef.current();
  },[live,candles,traces,kind,dark,volume,oscillator]);
  useEffect(()=>{
    if(!tickStatus||!live||!container.current||!toYRef.current||oscillator)return;
    const y=toYRef.current(live.close);
    if(y!==null)setPriceY(container.current.offsetTop+y);
  },[tickStatus,live,nowMs,oscillator]);
- const fmt=(v:number)=>v.toLocaleString("id-ID",{maximumFractionDigits:5});
+ const startDrag=(field:"entry"|"takeProfit"|"stopLoss",event:React.PointerEvent<HTMLDivElement>)=>{
+   event.preventDefault();event.stopPropagation();
+   if(enabledRef.current)return;
+   draggingRef.current=field;
+   try{event.currentTarget.setPointerCapture(event.pointerId)}catch{/* window handler fallback */}
+ };
+  const fmt=(v:number)=>v.toLocaleString("id-ID",{maximumFractionDigits:5});
  const overlay=tradeBox?.enabled&&box&&!oscillator?<>
    <div className="tradeZone reward" style={{left:box.left,top:box.topOffset+Math.min(box.targetY,box.entryY),
      width:box.width,height:Math.abs(box.targetY-box.entryY)}}/>
    <div className="tradeZone risk" style={{left:box.left,top:box.topOffset+Math.min(box.entryY,box.stopY),
      width:box.width,height:Math.abs(box.stopY-box.entryY)}}/>
-   <div className="tradeLine target" style={{left:box.left,top:box.topOffset+box.targetY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="takeProfit"}}>TP {fmt(tradeBox.takeProfit)}</div>
-   <div className="tradeLine entry" style={{left:box.left,top:box.topOffset+box.entryY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="entry"}}>ENTRY {fmt(tradeBox.entry)} • R:R 1:{box.rr.toFixed(2)}</div>
-   <div className="tradeLine stop" style={{left:box.left,top:box.topOffset+box.stopY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="stopLoss"}}>SL {fmt(tradeBox.stopLoss)}</div>
+   <div className="tradeLine target" role="slider" tabIndex={0}
+     aria-label="Geser Take Profit" aria-valuenow={tradeBox.takeProfit}
+     style={{left:box.left,top:box.topOffset+box.targetY,width:box.width}}
+     onPointerDown={e=>startDrag("takeProfit",e)}
+     onKeyDown={e=>{
+       if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
+       changeRef.current?.("takeProfit",tradeBox.takeProfit+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?.1:.01))
+     }}><span className="tradeDragLabel">↕ TP {fmt(tradeBox.takeProfit)}</span></div>
+   <div className="tradeLine entry" role="slider" tabIndex={0}
+     aria-label="Geser Entry" aria-valuenow={tradeBox.entry}
+     style={{left:box.left,top:box.topOffset+box.entryY,width:box.width}}
+     onPointerDown={e=>startDrag("entry",e)}
+     onKeyDown={e=>{
+       if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
+       changeRef.current?.("entry",tradeBox.entry+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?.1:.01))
+     }}><span className="tradeDragLabel">↕ ENTRY {fmt(tradeBox.entry)} · R:R 1:{box.rr.toFixed(2)}</span></div>
+   <div className="tradeLine stop" role="slider" tabIndex={0}
+     aria-label="Geser Stop Loss" aria-valuenow={tradeBox.stopLoss}
+     style={{left:box.left,top:box.topOffset+box.stopY,width:box.width}}
+     onPointerDown={e=>startDrag("stopLoss",e)}
+     onKeyDown={e=>{
+       if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
+       changeRef.current?.("stopLoss",tradeBox.stopLoss+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?.1:.01))
+     }}><span className="tradeDragLabel">↕ SL {fmt(tradeBox.stopLoss)}</span></div>
   </>:null;
  return <div ref={frame} className={"chartFrame"+(pickPriceEnabled?" picking":"")+(fullscreen?" chartFullscreen":"")}>
    {!oscillator&&<div className="chartToolstrip">
@@ -209,6 +250,8 @@ export default function Chart({
    </div>}
    <div className="chartCanvas" ref={container} style={{height:chartHeight}}/>
    {overlay}
+   {pickMode&&pickPreview&&<div className="tradePickPreview" role="status"
+     style={{top:Math.max(34,pickPreview.top)}}>⌖ {fmt(pickPreview.price)} · {language==="id"?"Klik untuk pilih":"Click to select"}</div>}
    {!oscillator&&tickStatus&&live&&priceY!==null&&countdown.status!=="UNAVAILABLE"&&
      <div className={"chartLivePricePill"+(live.close>=live.open?" up":" down")}
        style={{top:Math.max(50,priceY)}} title={
