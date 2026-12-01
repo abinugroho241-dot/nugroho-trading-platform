@@ -13,9 +13,19 @@ test("compile Pine v6 subset with inputs, plots, colors",()=>{
 });
 test("reject arbitrary JavaScript and unsupported Pine",()=>{
  assert.throws(()=>compilePineSubset('indicator("unsafe")\neval("hi")\nplot(close)'),/Unsupported Pine statement/);
- assert.throws(()=>compilePineSubset('indicator("bad")\nx = ta.sma(close, 10)\nplot(close)'),/declared series/);
+ assert.throws(()=>compilePineSubset('indicator("bad")\nx = ta.sma(close, 10)\nplot(unknownSeries)'),/declared series/);
 });
 test("reject period out of range",()=>{
  const p=compilePineSubset(DEFAULT_PINE);
  assert.throws(()=>runPineSubset(p,candles,{fastLength:999}),/Invalid Pine input/);
+});
+
+test("support inline ta.ema plot and shorttitle",()=>{
+ const script='//@version=6\nindicator("Quick EMA", shorttitle="QEMA", overlay=true)\nlength = input.int(9, "Length")\nplot(ta.ema(close, length), title="EMA9", color=color.teal)\nplot(close, title="Price")';
+ const program=compilePineSubset(script);
+ assert.equal(program.plots.length,2);
+ assert.equal(program.overlay,true);
+ const lines=runPineSubset(program,candles,{length:12});
+ assert.equal(lines.length,2);
+ assert.equal(lines[1].values.at(-1),50);
 });
