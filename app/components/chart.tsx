@@ -8,9 +8,13 @@ import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
 import {formatChartTimestamp,type ChartTimezone,type InterfaceLanguage} from "../../lib/chart/time";
 import {candleCountdown} from "../../lib/chart/candle-countdown";
 import type {RuntimePineSignal} from "../../lib/indicators/pine-runtime-adapter";
+import type {PineDrawings} from "../../lib/indicators/pine-visuals";
+import {layoutPineDrawings,type PinePixelLayout} from "../../lib/chart/pine-visual-layout";
 import type {Interval} from "../../lib/market/types";
 export type Trace={name:string;values:Values;color?:string;width?:number};
 const EMPTY_PINE_SIGNALS:RuntimePineSignal[]=[];
+const EMPTY_PINE_DRAWINGS:PineDrawings={boxes:[],lines:[],labels:[],trades:[]};
+const EMPTY_PINE_PIXELS:PinePixelLayout={boxes:[],lines:[],labels:[],trades:[]};
 
 const chartTime=(date:string):Time=>date.includes("T")?(Date.parse(date)/1000 as UTCTimestamp):date;
 const ohlc=(c:Candle)=>({time:chartTime(c.date),open:c.open,high:c.high,low:c.low,close:c.close});
@@ -24,12 +28,12 @@ type ChartProps={
   onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
   timezone?:ChartTimezone;language?:InterfaceLanguage;
   interval?:Interval;liveTickTime?:string;liveStatus?:string;liveTickAgeMs?:number;
-  pineSignals?:RuntimePineSignal[];
+  pineSignals?:RuntimePineSignal[];pineDrawings?:PineDrawings;
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
   tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id",
-  interval="1min",liveTickTime,liveStatus,liveTickAgeMs,pineSignals=EMPTY_PINE_SIGNALS
+  interval="1min",liveTickTime,liveStatus,liveTickAgeMs,pineSignals=EMPTY_PINE_SIGNALS,pineDrawings=EMPTY_PINE_DRAWINGS
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
@@ -67,6 +71,9 @@ export default function Chart({
  const recomputeRef=useRef<()=>void>(()=>{});
  const tradeRef=useRef(tradeBox),pickRef=useRef(onPickPrice),enabledRef=useRef(pickPriceEnabled);
  const [box,setBox]=useState<BoxPixels|null>(null);
+ const [pinePixels,setPinePixels]=useState<PinePixelLayout>(EMPTY_PINE_PIXELS);
+ const drawingRef=useRef(pineDrawings);
+ useEffect(()=>{drawingRef.current=pineDrawings;recomputeRef.current()},[pineDrawings]);
  const [pickPreview,setPickPreview]=useState<{top:number;price:number}|null>(null);
  const pickMode=pickPriceEnabled&&!oscillator;
  useEffect(()=>{if(!pickMode)setPickPreview(null)},[pickMode]);
@@ -122,6 +129,19 @@ export default function Chart({
         v===null||!Number.isFinite(v)||!candles[j]?[]:[{time:chartTime(candles[j].date),value:v}]));
   }
   function recompute(){
+    const activeDrawings=drawingRef.current;
+    const containsDrawings=activeDrawings.boxes.length||activeDrawings.lines.length||
+      activeDrawings.labels.length||activeDrawings.trades.length;
+    if(!oscillator&&toYRef.current&&container.current&&containsDrawings){
+      const yCoord=toYRef.current;
+      const offset=container.current.offsetTop;
+      const timeCoord=(time:number)=>chart.timeScale().timeToCoordinate(time as UTCTimestamp);
+      const priceCoord=(price:number)=>{
+        const coordinate=yCoord(price);
+        return coordinate===null?null:coordinate+offset;
+      };
+      setPinePixels(layoutPineDrawings(activeDrawings,timeCoord,priceCoord));
+    }else setPinePixels(EMPTY_PINE_PIXELS);
     const current=tradeRef.current;
     if(!current?.enabled||oscillator||!toYRef.current||!container.current||!candles.length){
       setBox(null);return;
@@ -249,6 +269,27 @@ export default function Chart({
      </div>
    </div>}
    <div className="chartCanvas" ref={container} style={{height:chartHeight}}/>
+   {!oscillator&&pinePixels.trades.map(trade=><div key={"trade_"+trade.id}
+     className={"pineRealizedTrade"+(trade.positive?" positive":" negative")}
+     data-pine-trade={trade.id}
+     style={{left:trade.left,top:trade.top,width:trade.width,height:trade.height}}
+     title={trade.direction.toUpperCase()+" · Realized P/L "+trade.profit.toLocaleString("id-ID")}>
+     <span>{trade.positive?"PROFIT":"LOSS"}</span>
+   </div>)}
+   {!oscillator&&pinePixels.boxes.map(shape=><div key={"pine_box_"+shape.id}
+     className="pineScriptBox" data-pine-box={shape.id}
+     style={{left:shape.left,top:shape.top,width:shape.width,height:shape.height,
+       backgroundColor:shape.background,borderColor:shape.border,borderWidth:shape.borderWidth}}
+     title={shape.text||"Pine box"}>{shape.text&&<span>{shape.text}</span>}</div>)}
+   {!oscillator&&pinePixels.lines.map(line=><div key={"pine_line_"+line.id}
+     className="pineScriptLine" data-pine-line={line.id}
+     style={{left:line.left,top:line.top,width:line.width,
+       transform:"rotate("+line.angle+"deg)",backgroundColor:line.color,
+       height:line.stroke,opacity:line.style.includes("dotted")?.7:1}}/>)}
+   {!oscillator&&pinePixels.labels.map(label=><div key={"pine_label_"+label.id}
+     className="pineScriptLabel" data-pine-label={label.id}
+     style={{left:label.left,top:label.top,backgroundColor:label.background,
+       color:label.color}} title={label.text}>{label.text}</div>)}
    {overlay}
    {pickMode&&pickPreview&&<div className="tradePickPreview" role="status"
      style={{top:Math.max(34,pickPreview.top)}}>⌖ {fmt(pickPreview.price)} · {language==="id"?"Klik untuk pilih":"Click to select"}</div>}
