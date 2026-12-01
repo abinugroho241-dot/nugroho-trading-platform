@@ -140,7 +140,8 @@ export default function Chart({
         const coordinate=yCoord(price);
         return coordinate===null?null:coordinate+offset;
       };
-      setPinePixels(layoutPineDrawings(activeDrawings,timeCoord,priceCoord));
+      setPinePixels(layoutPineDrawings(activeDrawings,timeCoord,priceCoord,
+        index=>chart.timeScale().logicalToCoordinate(index)));
     }else setPinePixels(EMPTY_PINE_PIXELS);
     const current=tradeRef.current;
     if(!current?.enabled||oscillator||!toYRef.current||!container.current||!candles.length){
