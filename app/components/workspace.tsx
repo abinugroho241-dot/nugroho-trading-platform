@@ -8,7 +8,7 @@ import {executePineWorker} from "../../lib/indicators/pine-worker-client";
 import type {RuntimePineResult} from "../../lib/indicators/pine-runtime-adapter";
 import TradeBoxControls from "./trade-box-controls";
 import {runPineSubset,type PineProgram} from "../../lib/indicators/pine-subset";
-import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
+import {validateTradeBox,moveTradePrice,type TradeBox} from "../../lib/chart/trade-box";
 import {indicator,registry,type IndicatorId} from "../../lib/indicators/engine";
 import {evaluateFormula} from "../../lib/indicators/formula";
 import {diagnoseFormula} from "../../lib/indicators/diagnostics";
@@ -193,8 +193,11 @@ export default function Workspace(){
   const last=allCandles.at(-1),displayLast=liveEnabled?live.candle??last:last;
   function useClickedTradePrice(price:number){
     if(!pickTradePrice||!tradeBox)return;
-    setTradeBox(v=>v?{...v,[pickTradePrice]:Math.round(price*100000)/100000}:v);
-    setPickTradePrice(null);
+    try{
+      const next=moveTradePrice(tradeBox,pickTradePrice,price);
+      setTradeBox(next);
+      setPickTradePrice(null);
+    }catch{/* invalid price: keep selection active until a valid price is clicked */}
   }
   const researchFrom=researchCandles[0]?.date,researchTo=researchCandles.at(-1)?.date;
   function equityChart(equity:{date:string;value:number}[]){const step=Math.max(1,Math.ceil(equity.length/2000));const indices=Array.from({length:Math.ceil(equity.length/step)},(_,i)=>i*step);if(indices.at(-1)!==equity.length-1)indices.push(equity.length-1);return {candles:indices.map(i=>researchCandles[i]).filter(Boolean),traces:[{name:"Equity",values:indices.map(i=>equity[i]?.value??null)}]}}
@@ -398,23 +401,11 @@ export default function Workspace(){
         timezone={chartTimezone} language={language}
         interval={series?.interval??timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
         pineSignals={currentRuntime?.signals}
+        liveTickAgeMs={live.tickAgeAtReceiveMs}
         tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
         onTradePriceChange={(field,price)=>setTradeBox(v=>{
           if(!v)return v;
-          const p=Math.round(price*100000)/100000;
-          if(field==="entry"){
-            const delta=p-v.entry;
-            const target=v.takeProfit+delta;
-            const stop=v.stopLoss+delta;
-            if(target<=0||stop<=0)return v;
-            return {...v,entry:p,takeProfit:target,stopLoss:stop};
-          }
-          if(field==="takeProfit"){
-            if(v.side==="long"?p<=v.entry:p>=v.entry)return v;
-            return {...v,takeProfit:p};
-          }
-          if(v.side==="long"?p>=v.entry:p<=v.entry)return v;
-          return {...v,stopLoss:p};
+          try{return moveTradePrice(v,field,price)}catch{return v}
         })}/>{allCandles.length>2500&&<div className="controls">
         <button type="button" onClick={()=>setViewOffset(v=>Math.min(allCandles.length-2500,v+2500))} disabled={chartStart===0}>← 2.500 candle sebelumnya</button>
         <button type="button" onClick={()=>setViewOffset(v=>Math.max(0,v-2500))} disabled={viewOffset===0}>2.500 candle berikutnya →</button>
