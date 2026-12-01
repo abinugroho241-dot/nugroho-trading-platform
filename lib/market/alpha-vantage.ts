@@ -21,7 +21,13 @@ export function parseQuery(asset: string | null, symbol: string | null, interval
 export function normalizeAlphaVantage(raw: unknown, query: MarketQuery): HistoricalSeries {
   const root = object(raw);
   if ("Note" in root) throw new Error("PROVIDER_LIMIT");
-  if ("Information" in root) throw new Error("PROVIDER_UNAVAILABLE");
+  if ("Information" in root) {
+    const info = typeof root.Information === "string" ? root.Information.toLowerCase() : "";
+    if (/premium|subscribe|subscription|entitlement/.test(info)) throw new Error("PROVIDER_ENTITLEMENT_REQUIRED");
+    if (/rate limit|requests per|frequency|quota/.test(info)) throw new Error("PROVIDER_LIMIT");
+    if (/invalid api key|invalid apikey|api key is invalid/.test(info)) throw new Error("PROVIDER_KEY_REJECTED");
+    throw new Error("PROVIDER_UNAVAILABLE");
+  }
   if ("Error Message" in root) throw new Error("PROVIDER_REJECTED");
   const rows = object(root[query.asset === "stock" ? "Time Series (Daily)" : "Time Series FX (Daily)"]);
   const candles: Candle[] = Object.entries(rows).map(([date, row]) => {
