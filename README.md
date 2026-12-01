@@ -37,3 +37,14 @@ The dataset uses an aggregated OTC CFD broker feed, not centrally traded gold pr
 Use `npm install`, `npm test`, `npm run typecheck`, `npm run build` on cloud/CI. No local Python required.
 
 Keep secrets outside the repository. Production changes require owner authorization and rollback. The entire platform is designed for simulations and research only.
+
+## NTP 3.0 — Terminal UI and Indicator Backtest (December 1, 2026)
+
+- **Chart time:** timezone formatter (WIB / UTC / America/New_York) for x-axis, crosshair and latest-candle timestamp. Source timestamps are not shifted; daily candles preserve their calendar date.
+- **Full screen:** native Fullscreen API on the main chart, zoom buttons (+/−), interactive pan and wheel zoom. User gesture and browser support required.
+- **Internationalization:** Indonesian / English selection for main navigation, market-chart controls, indicator settings and backtest workflows. Further translation of secondary labs remains a separate localization task.
+- **Manual watchlist only:** new `ntp-starred-v2` browser storage starts empty; star/unstar the active symbol. Preloaded priority markets and sidebar currency lists removed. Legacy preset watchlist is not carried into the new starred list.
+- **Compact professional dashboard:** visible chart and instrument toolbar; detailed provider/CSV/history notes moved to an expandable data panel.
+- **Indicator strategy backtesting:** six explicit rules: SMA_CROSS, EMA_CROSS, RSI_REVERSAL, MACD_CROSS, BB_REVERSION, SUPERTREND_FLIP. Signals use a closed candle and orders simulate at the **next** candle open. Backtesting is enabled on available M1 and other intervals; fee, spread, slippage, position size, stop loss and take profit are configurable. This is not execution of arbitrary Pine scripts and does not guarantee profits.
+- **Verification:** build/tests and TypeScript pass on Vercel Preview. On 353,132 real archived XAU/USD M1 bars (2025), server-side indicator backtests for EMA, RSI, MACD, Bollinger and Supertrend returned PASS. Such results are research simulations with imperfect cost assumptions, *not* validated trading strategies. Native browser Fullscreen UI and star interactions have not been independently browser-click tested by the assistant.
+- **Deferred:** Pine Script compatibility revisions are deliberately paused; no claim of complete Pine v6 or Pine Strategy execution.
