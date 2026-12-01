@@ -282,6 +282,8 @@ export default function Workspace(){
   useEffect(()=>{
     if(!ready||archiveAutoStarted.current)return;
     archiveAutoStarted.current=true;
+    // Explicit chart-first diagnostic mode keeps the UI responsive without downloading the yearly archive.
+    if(typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("autoHistory")==="off")return;
     void loadAnnualGoldHistory();
   },[ready]);
   const runBacktest=()=>executeResearch("basic"),optimize=()=>executeResearch("holdout"),runAdvancedTest=()=>executeResearch("advanced");
