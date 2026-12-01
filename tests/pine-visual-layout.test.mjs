@@ -33,3 +33,14 @@ test("no drawings in Pine result must not fabricate TP SL areas",()=>{
  assert.deepEqual(layoutPineDrawings({boxes:[],lines:[],labels:[],trades:[]},x,y),
  {boxes:[],lines:[],labels:[],trades:[]});
 });
+
+test("forward projected Pine script box uses future logical x, never duplicate last time",()=>{
+ const drawings={boxes:[{
+  id:9,from:1000,to:1200,fromIndex:7,toIndex:31,
+  top:120,bottom:100,background:"#22c55e55",border:"#16a34a",borderWidth:1,text:"TP"
+ }],lines:[],labels:[],trades:[]};
+ const shape=layoutPineDrawings(drawings,t=>t/10,p=>500-p*2,i=>i*12).boxes[0];
+ assert.equal(shape.left,84);
+ assert.equal(shape.width,288);
+ assert.equal(shape.top,260);
+});
