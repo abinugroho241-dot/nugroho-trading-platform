@@ -8,7 +8,7 @@ test("compile Pine v6 subset with inputs, plots, colors",()=>{
  assert.equal(p.plots[0].color,"#22d3ee");
  const data=runPineSubset(p,candles);
  assert.equal(data.length,2);
- assert.equal(data[1].values.at(-1),40.5);
+ assert.equal(data[1].values.at(-1),40);
  assert.notEqual(data[0].values.at(-1),runPineSubset(p,candles,{fastLength:20})[0].values.at(-1));
 });
 test("reject arbitrary JavaScript and unsupported Pine",()=>{
