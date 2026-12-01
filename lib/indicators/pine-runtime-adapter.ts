@@ -1,5 +1,6 @@
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
+import {normalizePineDrawings,type PineDrawings} from "./pine-visuals";
 
 export type RuntimePinePlot={name:string;color:string;width:number;values:(number|null)[]};
 export type RuntimePineSignal={time:number;type:"BUY"|"SELL"|"CLOSE";reason:string};
@@ -7,6 +8,7 @@ export type RuntimePineResult={
   name:string;plots:RuntimePinePlot[];signals:RuntimePineSignal[];
   strategyMetrics?:{netProfit:number;winRate:number;profitFactor:number;maxDrawdown:number;totalTrades:number};
   observations:number;
+  drawings:PineDrawings;
   caveat:string;
 };
 const colors:Record<string,string>={aqua:"#22d3ee",orange:"#f97316",green:"#22c55e",
@@ -55,9 +57,15 @@ export function runPineRuntime(
     profitFactor:Number(raw.profitFactor),maxDrawdown:Number(raw.maxDrawdown),
     totalTrades:Number(raw.totalTrades)
   }:undefined;
+  const drawings=normalizePineDrawings({
+    boxes:result.boxes,
+    labels:result.labels,
+    lines:result.lines,
+    closedTrades:result.strategyMetrics?.closedTrades
+  },bars.map(b=>b.time));
   return {
     name:result.strategyName||"Pine",
-    plots,signals,strategyMetrics:metrics,observations:bars.length,
+    plots,signals,strategyMetrics:metrics,observations:bars.length,drawings,
     caveat:"Experimental MIT Pine execution. Not TradingView parity. Research only; 5,000-bar limit, historical data source and broker assumptions differ."
   };
 }
