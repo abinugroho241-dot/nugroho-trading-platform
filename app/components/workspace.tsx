@@ -338,6 +338,7 @@ export default function Workspace(){
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
         timezone={chartTimezone} language={language}
+        interval={timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
         tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
         onTradePriceChange={(field,price)=>setTradeBox(v=>{
           if(!v)return v;
