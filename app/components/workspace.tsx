@@ -205,7 +205,7 @@ export default function Workspace(){
         <small> Perkiraan celah tidak menghitung kalender perdagangan spesifik; weekend dan hari libur bukan otomatis data hilang. Data satu tahun harus diverifikasi dari rentang, asal, dan kualitasnya.</small>
       </div>}
       <div className="quote"><h1>{series?.symbol??symbol.toUpperCase()}</h1><strong>{fmt(displayLast?.close,series?.asset==="forex"?5:2)}</strong><small>{last?(live.tickTime??last.date)+" · "+allCandles.length.toLocaleString("id-ID")+" candle · "+series?.provider+" · "+labels[series!.interval]:"Belum ada harga"}</small></div>
-      <div className="controls"><label>Chart<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="candles">Candlestick</option><option value="line">Line</option><option value="bar">Bar</option><option value="area">Area</option></select></label><label className="inline"><input type="checkbox" checked={volume} onChange={e=>setVolume(e.target.checked)}/> Volume</label><button onClick={()=>setTab("Indicators")}>Indicators ({selected.length})</button></div>
+      <div className="controls"><label>Chart<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="candles">Candlestick</option><option value="line">Line</option><option value="bar">Bar</option><option value="area">Area</option></select></label><label className="inline"><input type="checkbox" checked={volume} onChange={e=>setVolume(e.target.checked)}/> Volume</label><button onClick={()=>setTab("Indicators")}>Indicators ({selected.length})</button><button type="button" onClick={()=>setTab("Pine Editor")}>Pine Editor{pineProgram?" ✓":""}</button></div>
       <TradeBoxControls box={tradeBox} lastClose={displayLast?.close??null} picking={pickTradePrice}
         onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/>
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
@@ -220,7 +220,35 @@ export default function Workspace(){
       {oscillators.map(o=><div key={o.id}><h3>{o.id}</h3><Chart candles={candles} traces={Object.entries(o.lines).map(([name,values])=>({name,values,color:indicatorColors[o.id]}))} oscillator dark={dark}/></div>)}
       {pineProgram&&!pineProgram.overlay&&pineLines.length>0&&<div><h3>Pine: {pineProgram.name}</h3><Chart candles={candles} traces={pineLines} oscillator dark={dark}/></div>}
       <small>Chart: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a>. Tidak ada data buatan.</small></>}
-      {tab==="Indicators"&&<><h1>Indicator Library</h1><p>Aktifkan overlay dan oscillator. Periode umum 2–200; MACD, Ichimoku dan SAR menggunakan default tetap.</p><label>Periode <input type="number" min="2" max="200" value={period} onChange={e=>setPeriod(Math.max(2,Math.min(200,Math.floor(Number(e.target.value)||2))))}/></label><div className="cards">{registry.map(([id,name])=><label key={id} className="indicatorCard"><input type="checkbox" checked={selected.includes(id)} onChange={e=>setSelected(v=>e.target.checked?[...v,id]:v.filter(x=>x!==id))}/><strong>{id}</strong><span>{name}</span></label>)}</div><p>VWAP menggunakan anchor awal rangkaian D1; forex tanpa volume tidak menghasilkan VWAP/OBV. Ichimoku menampilkan komponen belum digeser.</p><button className="primary" onClick={()=>setTab("Market & Chart")}>Kembali ke chart</button></>}
+      {tab==="Indicators"&&<>
+        <h1>Indicator Library — Pengaturan Manual</h1>
+        <p>Aktifkan indikator, atur periode dan warna masing-masing secara independen. Perubahan segera diterapkan ke grafik. Pengaturan disimpan di browser Anda.</p>
+        <div className="cards">
+          {registry.map(([id,name])=>{
+            const fixed=["MACD","ICHIMOKU","SAR","OBV","VWAP"].includes(id);
+            return <div key={id} className="indicatorCard">
+              <label className="inline"><input type="checkbox" checked={selected.includes(id)}
+                onChange={e=>setSelected(v=>e.target.checked?[...v,id]:v.filter(x=>x!==id))}/>
+                <strong>{id}</strong> — {name}
+              </label>
+              <div className="indicatorSettings">
+                <label>Periode<input type="number" min="2" max="200" disabled={fixed}
+                  value={indicatorPeriods[id]??period}
+                  onChange={e=>{const n=Math.floor(Number(e.target.value));if(Number.isInteger(n)&&n>=2&&n<=200)setIndicatorPeriods(v=>({...v,[id]:n}))}}/>
+                </label>
+                <label>Warna<input type="color" value={indicatorColors[id]??"#38bdf8"}
+                  onChange={e=>setIndicatorColors(v=>({...v,[id]:e.target.value}))}/></label>
+              </div>
+              {fixed&&<small>Periode bawaan algoritma tetap; warna dan visibilitas bisa diubah.</small>}
+            </div>
+          })}
+        </div>
+        <p>VWAP/OBV membutuhkan volume. Ichimoku menggunakan komponen tanpa pergeseran. Untuk membuat indikator sendiri, buka Pine Editor atau Custom Lab.</p>
+        <div className="controls">
+          <button className="primary" onClick={()=>setTab("Market & Chart")}>Lihat indikator pada chart</button>
+          <button onClick={()=>setTab("Pine Editor")}>Buat / impor Pine Script</button>
+        </div>
+      </>}
       {tab==="Pine Editor"&&<><PineEditor candles={candles} program={pineProgram} overrides={pineOverrides}
         onApply={program=>{setPineProgram(program);setPineOverrides(Object.fromEntries(program.inputs.map(i=>[i.key,i.value])))}}
         onReset={()=>{setPineProgram(null);setPineOverrides({})}}
