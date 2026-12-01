@@ -121,7 +121,7 @@ export default function PineSettingsDialog({
                       const value=e.target.value;
                       if(value==="")return;
                       setCurrentSource(old=>updatePineProperty(old,property.key,value));
-                    }catch{/* retain last valid value */}}/>}
+                    }catch{/* retain last valid value */}}}/>}
             </label>)}
           </div>
           <small>Properti mengubah deklarasi strategi dan diproses ulang ketika diterapkan.</small>
