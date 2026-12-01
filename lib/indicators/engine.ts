@@ -9,7 +9,11 @@ function windowed(values: Values,n:number,fn:(v:number[])=>number): Values {
   return values.map((_,i)=>{if(i<n-1)return null;const w=values.slice(i-n+1,i+1);return w.some(x=>x===null)?null:fn(w as number[])});
 }
 const mean=(a:number[])=>a.reduce((s,x)=>s+x,0)/a.length;
-export const sma=(v:Values,n:number)=>windowed(v,n,mean);
+export function sma(v:Values,n:number):Values{
+ if(!Number.isInteger(n)||n<1)throw Error("Invalid SMA period");
+ let sum=0,missing=0;
+ return v.map((x,i)=>{if(x===null)missing++;else sum+=x;if(i>=n){const old=v[i-n];if(old===null)missing--;else sum-=old}return i>=n-1&&!missing?sum/n:null});
+}
 export function smooth(v:Values,n:number,alpha:number):Values {
   let state:number|null=null;let seed:number[]=[];
   return v.map(x=>{if(x===null){state=null;seed=[];return null}if(state===null){seed.push(x);if(seed.length<n)return null;state=mean(seed)}else state=alpha*x+(1-alpha)*state;return state});

@@ -11,19 +11,21 @@ export function normalizeBiquote(raw:unknown,q:MarketQuery):HistoricalSeries {
   if(root.interval!==native[q.interval])throw Error("PROVIDER_INTERVAL_MISMATCH");
   if(!Array.isArray(root.bars))throw Error("INVALID_PROVIDER_RESPONSE");
   const seen=new Set<string>();
+  let currentCandle:Candle|undefined;
   const candles:Candle[]=root.bars.flatMap(rawBar=>{
     const bar=record(rawBar);
-    if(bar.isOpen===true)return [];
     if(typeof bar.openTime!=="string"||!/(Z|[+-]\d{2}:\d{2})$/i.test(bar.openTime))throw Error("INVALID_DATE");
     const d=new Date(bar.openTime);if(!Number.isFinite(d.valueOf()))throw Error("INVALID_DATE");
     const date=q.interval==="1d"?d.toISOString().slice(0,10):d.toISOString();
     if(seen.has(date))throw Error("INVALID_DATE");seen.add(date);
     const open=numeric(bar.open),high=numeric(bar.high),low=numeric(bar.low),close=numeric(bar.close);
     if(low<=0||high<Math.max(open,close,low)||low>Math.min(open,close))throw Error("INVALID_CANDLE");
-    return [{date,open,high,low,close,volume:null}];
+    const candle={date,open,high,low,close,volume:null};
+    if(bar.isOpen===true){if(!currentCandle||date>currentCandle.date)currentCandle=candle;return []}
+    return [candle];
   }).sort((a,b)=>a.date.localeCompare(b.date));
   if(!candles.length)throw Error("EMPTY_SERIES");
-  return {provider:"biquote",asset:q.asset,symbol:q.symbol,interval:q.interval,dataType:q.interval==="1d"?"END_OF_DAY":"HISTORICAL_INTRADAY",candles,timezone:"UTC",indicative:true};
+  return {provider:"biquote",asset:q.asset,symbol:q.symbol,interval:q.interval,dataType:q.interval==="1d"?"END_OF_DAY":"HISTORICAL_INTRADAY",candles,timezone:"UTC",indicative:true,currentCandle};
 }
 export async function getBiquoteHistory(q:MarketQuery,fetcher:typeof fetch=fetch):Promise<HistoricalSeries>{
   if(!supportsBiquote(q))throw Error("UNSUPPORTED_INTERVAL");
