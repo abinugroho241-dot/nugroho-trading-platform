@@ -6,7 +6,7 @@
 .tradeZone{position:absolute;z-index:8;pointer-events:none;border:1px solid;opacity:.9}
 .tradeZone.reward{background:rgba(34,197,94,.22);border-color:rgba(34,197,94,.85)}
 .tradeZone.risk{background:rgba(239,68,68,.2);border-color:rgba(239,68,68,.85)}
-.tradeLine{position:absolute;z-index:9;pointer-events:none;border-top:1px dashed;font-size:11px;font-weight:700;text-align:right;padding:2px 4px;white-space:nowrap;text-shadow:0 1px 2px #000;transform:translateY(-3px)}
+.tradeLine{position:absolute;z-index:9;pointer-events:auto;cursor:ns-resize;user-select:none;touch-action:none;border-top:1px dashed;font-size:11px;font-weight:700;text-align:right;padding:2px 4px;white-space:nowrap;text-shadow:0 1px 2px #000;transform:translateY(-3px)}
 .tradeLine.target{border-color:#22c55e;color:#86efac}
 .tradeLine.stop{border-color:#ef4444;color:#fca5a5}
 .tradeLine.entry{border-color:#38bdf8;color:#7dd3fc}
