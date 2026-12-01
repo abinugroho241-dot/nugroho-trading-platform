@@ -1,6 +1,6 @@
-import {parseGoldM1Archive,ARCHIVE_URL,SOURCE_PAGE,SOURCE_LICENSE} from "../../../../../lib/market/sepaul-archive";
-import {auditHistory} from "../../../../../lib/market/history-audit";
-import {backtest} from "../../../../../lib/strategy/backtest";
+import {parseGoldM1Archive,ARCHIVE_URL,SOURCE_PAGE,SOURCE_LICENSE} from "../../../../../../lib/market/sepaul-archive";
+import {auditHistory} from "../../../../../../lib/market/history-audit";
+import {backtest} from "../../../../../../lib/strategy/backtest";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
