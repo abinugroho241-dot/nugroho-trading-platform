@@ -6,6 +6,8 @@ import type {Candle} from "../../lib/market/types";
 import type {Values} from "../../lib/indicators/engine";
 import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
 import {formatChartTimestamp,type ChartTimezone,type InterfaceLanguage} from "../../lib/chart/time";
+import {candleCountdown} from "../../lib/chart/candle-countdown";
+import type {Interval} from "../../lib/market/types";
 export type Trace={name:string;values:Values;color?:string;width?:number};
 
 const chartTime=(date:string):Time=>date.includes("T")?(Date.parse(date)/1000 as UTCTimestamp):date;
@@ -19,13 +21,23 @@ type ChartProps={
   tradeBox?:TradeBox|null;onPickPrice?:(price:number)=>void;pickPriceEnabled?:boolean;
   onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
   timezone?:ChartTimezone;language?:InterfaceLanguage;
+  interval?:Interval;liveTickTime?:string;liveStatus?:string;
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
-  tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id"
+  tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id",
+  interval="1min",liveTickTime,liveStatus
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
+ const [nowMs,setNowMs]=useState(0),[priceY,setPriceY]=useState<number|null>(null);
+ const tickStatus=liveStatus==="LIVE_INDICATIVE"||liveStatus==="POLLING_INDICATIVE";
+ const countdown=candleCountdown(live?.date,interval,nowMs,liveTickTime,tickStatus);
+ useEffect(()=>{
+   setNowMs(Date.now());
+   const clock=window.setInterval(()=>setNowMs(Date.now()),1000);
+   return ()=>window.clearInterval(clock);
+ },[]);
  const chartHeight=oscillator?205:fullscreen?Math.max(360,(typeof window!=="undefined"?window.innerHeight:850)-70):440;
  useEffect(()=>{
    const callback=()=>setFullscreen(document.fullscreenElement===frame.current);
@@ -140,7 +152,20 @@ export default function Chart({
     recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;fromYRef.current=null;update.current=null;chart.remove();
   };
  },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight]);
- useEffect(()=>{if(live&&update.current&&(!candles.length||Date.parse(live.date)>Date.parse(candles.at(-1)!.date)))update.current(live)},[live,candles,traces,kind,dark,volume,oscillator]);
+ useEffect(()=>{
+   if(live&&update.current&&(!candles.length||Date.parse(live.date)>=Date.parse(candles.at(-1)!.date))){
+     update.current(live);
+   }
+   if(live&&toYRef.current&&container.current&&!oscillator){
+     const y=toYRef.current(live.close);
+     setPriceY(y===null?null:container.current.offsetTop+y);
+   }else setPriceY(null);
+ },[live,candles,traces,kind,dark,volume,oscillator]);
+ useEffect(()=>{
+   if(!tickStatus||!live||!container.current||!toYRef.current||oscillator)return;
+   const y=toYRef.current(live.close);
+   if(y!==null)setPriceY(container.current.offsetTop+y);
+ },[tickStatus,live,nowMs,oscillator]);
  const fmt=(v:number)=>v.toLocaleString("id-ID",{maximumFractionDigits:5});
  const overlay=tradeBox?.enabled&&box&&!oscillator?<>
    <div className="tradeZone reward" style={{left:box.left,top:box.topOffset+Math.min(box.targetY,box.entryY),
@@ -166,5 +191,13 @@ export default function Chart({
    </div>}
    <div className="chartCanvas" ref={container} style={{height:chartHeight}}/>
    {overlay}
+   {!oscillator&&tickStatus&&live&&priceY!==null&&countdown.status!=="UNAVAILABLE"&&
+     <div className={"chartLivePricePill"+(live.close>=live.open?" up":" down")}
+       style={{top:Math.max(50,priceY)}} title={
+         language==="id"?"Harga indikatif · sisa waktu candle":"Indicative price · candle time left"}>
+       <strong>{live.close.toLocaleString(language==="id"?"id-ID":"en-US",{minimumFractionDigits:2,maximumFractionDigits:5})}</strong>
+       <span>{countdown.status==="ACTIVE"||countdown.status==="EXPIRED"
+         ?countdown.text:language==="id"?"TERTUNDA":"STALE"}</span>
+     </div>}
  </div>;
 }
