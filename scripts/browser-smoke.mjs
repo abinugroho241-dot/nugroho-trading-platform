@@ -110,7 +110,12 @@ try{
   assert.ok(targetBefore>movedEntry&&stopBefore<movedEntry,"TP and SL must stay valid after moving Entry");
   // Entry placement also supports click-to-select at an exact chart coordinate.
   await page.getByRole("button",{name:/Tentukan ENTRY di chart/}).click();
-  await page.locator(".chartCanvas canvas").first().click({position:{x:280,y:180}});
+  const chartSurface=page.locator(".chartCanvas").first();
+  await chartSurface.scrollIntoViewIfNeeded();
+  const chartRect=await chartSurface.boundingBox();
+  assert.ok(chartRect&&chartRect.width>400&&chartRect.height>250);
+  // Lightweight Charts layers two canvases; actual mouse events belong on the top layer.
+  await page.mouse.click(chartRect.x+280,chartRect.y+180);
   const selectedEntry=Number(await entryHandle.getAttribute("aria-valuenow"));
   assert.ok(Math.abs(selectedEntry-movedEntry)>.001,
     "Selecting Entry by price-point click did not change the entry");
