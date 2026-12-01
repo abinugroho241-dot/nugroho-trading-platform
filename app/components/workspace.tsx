@@ -1,6 +1,10 @@
 "use client";
 import {useState,useMemo,useEffect,useRef} from "react";
 import Chart,{type Trace} from "./chart";
+import PineEditor from "./pine-editor";
+import TradeBoxControls from "./trade-box-controls";
+import {runPineSubset,type PineProgram} from "../../lib/indicators/pine-subset";
+import type {TradeBox} from "../../lib/chart/trade-box";
 import {indicator,registry,type IndicatorId} from "../../lib/indicators/engine";
 import {evaluateFormula} from "../../lib/indicators/formula";
 import {diagnoseFormula} from "../../lib/indicators/diagnostics";
@@ -15,7 +19,7 @@ import {readResearchDay,writeResearchDay} from "../../lib/market/research-cache"
 import { intervals,exchanges,fxWatch,stockWatch } from "../../lib/market/catalog";
 const labels:Record<Interval,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","45min":"M45","1h":"H1","2h":"H2","4h":"H4","8h":"H8","1d":"D1","1w":"W1","1mo":"MN1"};
 const defaultFormula='{"op":"ema","period":10,"source":{"field":"close"}}';
-const tabs=["Market & Chart","Indicators","Custom Lab","Backtesting","Optimization","Alerts","Research Reports","Version History","System Settings"] as const;
+const tabs=["Market & Chart","Indicators","Pine Editor","Custom Lab","Backtesting","Optimization","Alerts","Research Reports","Version History","System Settings"] as const;
 type Saved={id:string;name:string;formula:string;created:string};
 const fmt=(x:number|null|undefined,d=2)=>x===null||x===undefined?"—":Number(x).toLocaleString("id-ID",{maximumFractionDigits:d,minimumFractionDigits:d});
 export default function Workspace(){
@@ -25,14 +29,31 @@ export default function Workspace(){
   const [historyYear,setHistoryYear]=useState(2025),[historyLoading,setHistoryLoading]=useState(false),[historyProgress,setHistoryProgress]=useState("");
   const archiveAutoStarted=useRef(false);
   const [kind,setKind]=useState<"candles"|"line"|"bar"|"area">("candles"),[volume,setVolume]=useState(true),[selected,setSelected]=useState<IndicatorId[]>(["SMA","EMA"]),[period,setPeriod]=useState(14);
+  const [indicatorPeriods,setIndicatorPeriods]=useState<Partial<Record<IndicatorId,number>>>({SMA:20,EMA:9,RSI:14,BB:20});
+  const [indicatorColors,setIndicatorColors]=useState<Partial<Record<IndicatorId,string>>>({SMA:"#fbbf24",EMA:"#38bdf8",RSI:"#a78bfa"});
+  const [pineProgram,setPineProgram]=useState<PineProgram|null>(null);
+  const [pineOverrides,setPineOverrides]=useState<Record<string,number>>({});
+  const [tradeBox,setTradeBox]=useState<TradeBox|null>(null);
+  const [pickTradePrice,setPickTradePrice]=useState<"entry"|"takeProfit"|"stopLoss"|null>(null);
   const [watch,setWatch]=useState<string[]>(["stock:IBM","forex:EUR/USD","commodity:XAU/USD","stock:BBCA.JK"]),[versions,setVersions]=useState<Saved[]>([]),[ready,setReady]=useState(false);
   const [formula,setFormula]=useState(defaultFormula),[customName,setCustomName]=useState("Custom EMA"),[customTrace,setCustomTrace]=useState<Trace|null>(null),[labMessage,setLabMessage]=useState("");
   const [fast,setFast]=useState(5),[slow,setSlow]=useState(10),[fee,setFee]=useState(10),[slippage,setSlippage]=useState(5),[result,setResult]=useState<Result|null>(null),[optim,setOptim]=useState<ReturnType<typeof evaluateCandidates>|null>(null),[strategyMessage,setStrategyMessage]=useState("");
   const [walk,setWalk]=useState<ReturnType<typeof walkForward>|null>(null),[diagnosis,setDiagnosis]=useState<ReturnType<typeof diagnoseFormula>|null>(null);
   const [advanced,setAdvanced]=useState<ReturnType<typeof runAdvanced>|null>(null),[direction,setDirection]=useState<StrategyConfig["direction"]>("LONG"),[rule,setRule]=useState<StrategyConfig["rule"]>("SMA_CROSS"),[allocation,setAllocation]=useState(50),[stop,setStop]=useState(2),[target,setTarget]=useState(4),[spread,setSpread]=useState(2);
   const [alertPrice,setAlertPrice]=useState(""),[alertType,setAlertType]=useState<"above"|"below">("above"),[alertReport,setAlertReport]=useState("");
-  useEffect(()=>{try{const w=localStorage.getItem("ntp-watch-v1"),v=localStorage.getItem("ntp-formulas-v1");if(w)setWatch(JSON.parse(w));if(v)setVersions(JSON.parse(v))}catch{}setReady(true)},[]);
-  useEffect(()=>{if(ready){localStorage.setItem("ntp-watch-v1",JSON.stringify(watch));localStorage.setItem("ntp-formulas-v1",JSON.stringify(versions))}},[watch,versions,ready]);
+  useEffect(()=>{try{
+    const w=localStorage.getItem("ntp-watch-v1"),v=localStorage.getItem("ntp-formulas-v1");
+    const ps=localStorage.getItem("ntp-indicator-periods-v1"),cs=localStorage.getItem("ntp-indicator-colors-v1");
+    if(w)setWatch(JSON.parse(w));if(v)setVersions(JSON.parse(v));
+    if(ps){const parsed=JSON.parse(ps);if(parsed&&typeof parsed==="object")setIndicatorPeriods(parsed)}
+    if(cs){const parsed=JSON.parse(cs);if(parsed&&typeof parsed==="object")setIndicatorColors(parsed)}
+  }catch{}setReady(true)},[]);
+  useEffect(()=>{if(ready){try{
+    localStorage.setItem("ntp-watch-v1",JSON.stringify(watch));
+    localStorage.setItem("ntp-formulas-v1",JSON.stringify(versions));
+    localStorage.setItem("ntp-indicator-periods-v1",JSON.stringify(indicatorPeriods));
+    localStorage.setItem("ntp-indicator-colors-v1",JSON.stringify(indicatorColors));
+  }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,ready]);
   const allCandles=useMemo(()=>series?.candles??[],[series]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
   useEffect(()=>{setViewOffset(0);setChartJumpDate("")},[series]);
@@ -54,10 +75,23 @@ export default function Workspace(){
   const isHistoricalSource=Boolean(series&&!isBiquoteLive);
   const activeMarketMode=isBiquoteLive?"LIVE · BIQUOTE":isHistoricalSource?"HISTORI · TIDAK LIVE":"BELUM DIMUAT";
   const liveStatusLabel=isHistoricalSource?"TIDAK BERLAKU UNTUK HISTORI":live.state;
-  const outputs=useMemo(()=>selected.map(id=>indicator(id,candles,period)),[selected,candles,period]);
-  const overlay=useMemo(()=>[...outputs.filter(o=>o.overlay).flatMap(o=>Object.entries(o.lines).map(([name,values])=>({name:o.id+" "+name,values}))),...(customTrace?[customTrace]:[])],[outputs,customTrace]);
+  const outputs=useMemo(()=>selected.map(id=>indicator(id,candles,indicatorPeriods[id]??period)),[selected,candles,period,indicatorPeriods]);
+  const pineLines=useMemo(()=>{
+    if(!pineProgram||!candles.length)return [];
+    try{return runPineSubset(pineProgram,candles,pineOverrides)}catch{return []}
+  },[pineProgram,candles,pineOverrides]);
+  const overlay=useMemo<Trace[]>(()=>[
+    ...outputs.filter(o=>o.overlay).flatMap(o=>Object.entries(o.lines).map(([name,values])=>({name:o.id+" "+name,values,color:indicatorColors[o.id]}))),
+    ...(customTrace?[customTrace]:[]),
+    ...(pineProgram?.overlay?pineLines:[])
+  ],[outputs,customTrace,pineProgram,pineLines,indicatorColors]);
   const oscillators=useMemo(()=>outputs.filter(o=>!o.overlay),[outputs]);
   const last=allCandles.at(-1),displayLast=liveEnabled?live.candle??last:last;
+  function useClickedTradePrice(price:number){
+    if(!pickTradePrice||!tradeBox)return;
+    setTradeBox(v=>v?{...v,[pickTradePrice]:Math.round(price*100000)/100000}:v);
+    setPickTradePrice(null);
+  }
   const researchFrom=researchCandles[0]?.date,researchTo=researchCandles.at(-1)?.date;
   function equityChart(equity:{date:string;value:number}[]){const step=Math.max(1,Math.ceil(equity.length/2000));const indices=Array.from({length:Math.ceil(equity.length/step)},(_,i)=>i*step);if(indices.at(-1)!==equity.length-1)indices.push(equity.length-1);return {candles:indices.map(i=>researchCandles[i]).filter(Boolean),traces:[{name:"Equity",values:indices.map(i=>equity[i]?.value??null)}]}}
   async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string}){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);setStartDate("");setEndDate("");setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&exchange?{exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");setSeries(j.data);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange("");setProvider(override.provider);setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
@@ -172,16 +206,26 @@ export default function Workspace(){
       </div>}
       <div className="quote"><h1>{series?.symbol??symbol.toUpperCase()}</h1><strong>{fmt(displayLast?.close,series?.asset==="forex"?5:2)}</strong><small>{last?(live.tickTime??last.date)+" · "+allCandles.length.toLocaleString("id-ID")+" candle · "+series?.provider+" · "+labels[series!.interval]:"Belum ada harga"}</small></div>
       <div className="controls"><label>Chart<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="candles">Candlestick</option><option value="line">Line</option><option value="bar">Bar</option><option value="area">Area</option></select></label><label className="inline"><input type="checkbox" checked={volume} onChange={e=>setVolume(e.target.checked)}/> Volume</label><button onClick={()=>setTab("Indicators")}>Indicators ({selected.length})</button></div>
-      <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume} live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}/>{allCandles.length>2500&&<div className="controls">
+      <TradeBoxControls box={tradeBox} lastClose={displayLast?.close??null} picking={pickTradePrice}
+        onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/>
+      <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
+        live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
+        tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}/>{allCandles.length>2500&&<div className="controls">
         <button type="button" onClick={()=>setViewOffset(v=>Math.min(allCandles.length-2500,v+2500))} disabled={chartStart===0}>← 2.500 candle sebelumnya</button>
         <button type="button" onClick={()=>setViewOffset(v=>Math.max(0,v-2500))} disabled={viewOffset===0}>2.500 candle berikutnya →</button>
         <button type="button" onClick={()=>setViewOffset(0)} disabled={viewOffset===0}>Ke candle terbaru</button>
         <label>Ke tanggal<input type="date" value={chartJumpDate} min={allCandles[0]?.date.slice(0,10)} max={allCandles.at(-1)?.date.slice(0,10)} onChange={e=>jumpToChartDate(e.target.value)}/></label><span>Jendela {chartStart+1}–{chartEnd} dari {allCandles.length.toLocaleString("id-ID")} · {candles[0]?.date.slice(0,16)} s.d. {candles.at(-1)?.date.slice(0,16)}</span>
       </div>}
       <small>Grafik menampilkan maksimal 2.500 candle per jendela dan dapat digeser; backtest menggunakan seluruh rentang data yang dipilih. Live feed indikatif hanya tersedia untuk Biquote.</small>
-      {oscillators.map(o=><div key={o.id}><h3>{o.id}</h3><Chart candles={candles} traces={Object.entries(o.lines).map(([name,values])=>({name,values}))} oscillator dark={dark}/></div>)}
+      {oscillators.map(o=><div key={o.id}><h3>{o.id}</h3><Chart candles={candles} traces={Object.entries(o.lines).map(([name,values])=>({name,values,color:indicatorColors[o.id]}))} oscillator dark={dark}/></div>)}
+      {pineProgram&&!pineProgram.overlay&&pineLines.length>0&&<div><h3>Pine: {pineProgram.name}</h3><Chart candles={candles} traces={pineLines} oscillator dark={dark}/></div>}
       <small>Chart: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a>. Tidak ada data buatan.</small></>}
       {tab==="Indicators"&&<><h1>Indicator Library</h1><p>Aktifkan overlay dan oscillator. Periode umum 2–200; MACD, Ichimoku dan SAR menggunakan default tetap.</p><label>Periode <input type="number" min="2" max="200" value={period} onChange={e=>setPeriod(Math.max(2,Math.min(200,Math.floor(Number(e.target.value)||2))))}/></label><div className="cards">{registry.map(([id,name])=><label key={id} className="indicatorCard"><input type="checkbox" checked={selected.includes(id)} onChange={e=>setSelected(v=>e.target.checked?[...v,id]:v.filter(x=>x!==id))}/><strong>{id}</strong><span>{name}</span></label>)}</div><p>VWAP menggunakan anchor awal rangkaian D1; forex tanpa volume tidak menghasilkan VWAP/OBV. Ichimoku menampilkan komponen belum digeser.</p><button className="primary" onClick={()=>setTab("Market & Chart")}>Kembali ke chart</button></>}
+      {tab==="Pine Editor"&&<><PineEditor candles={candles} program={pineProgram} overrides={pineOverrides}
+        onApply={program=>{setPineProgram(program);setPineOverrides(Object.fromEntries(program.inputs.map(i=>[i.key,i.value])))}}
+        onReset={()=>{setPineProgram(null);setPineOverrides({})}}
+        onInputChange={(key,value)=>setPineOverrides(prev=>({...prev,[key]:value}))}/>
+        <button className="primary" type="button" onClick={()=>setTab("Market & Chart")}>Lihat hasil pada chart</button></>}
       {tab==="Custom Lab"&&<><h1>Custom Indicator Lab</h1><p>Formula deklaratif aman, tanpa eksekusi JavaScript atau Pine Script mentah. Pine Script memerlukan konversi dan validasi manual oleh ChatGPT.</p><label>Nama<input value={customName} onChange={e=>setCustomName(e.target.value)}/></label><textarea rows={8} value={formula} onChange={e=>setFormula(e.target.value)}/><label>Import file JSON<input type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];if(f){if(f.size>20000){setLabMessage("File terlalu besar");return}setFormula(await f.text())}}}/></label><p>Operator: sma, ema, add, sub, mul, div; field: open, high, low, close, volume; constant. Batas kompleksitas diterapkan.</p><div className="controls"><button onClick={()=>applyFormula()}>Validasi & hitung</button><button className="primary" onClick={()=>applyFormula(true)}>Setujui & simpan versi</button></div><p className="message">{labMessage}</p>{diagnosis&&<div className="metrics"><div>Prefix stability <strong>{diagnosis.prefixStability}</strong></div><div>Valid outputs <strong>{diagnosis.validOutputs}</strong></div><div>Warm-up / missing <strong>{diagnosis.warmupOrMissing}</strong></div></div>}{diagnosis&&<p>Profitability: NOT TESTED — belum ada aturan entry/exit. {diagnosis.claim}</p>}</>}
       {tab==="Backtesting"&&<><h1>Strategy Backtesting</h1><p>Backtest dan validasi pada tahap ini hanya D1. Harga Biquote bersifat indikatif. Long-only SMA crossover; sinyal pada penutupan candle, eksekusi saat pembukaan candle berikutnya. Posisi terbuka dinilai mark-to-market, bukan transaksi fiktif.</p><div className="controls"><label>Fast<input type="number" min="2" value={fast} onChange={e=>setFast(Number(e.target.value))}/></label><label>Slow<input type="number" min="3" value={slow} onChange={e=>setSlow(Number(e.target.value))}/></label><label>Fee bps<input type="number" min="0" value={fee} onChange={e=>setFee(Number(e.target.value))}/></label><label>Slippage bps<input type="number" min="0" value={slippage} onChange={e=>setSlippage(Number(e.target.value))}/></label><button className="primary" onClick={runBacktest} disabled={!series||researchBusy}>Run backtest</button></div><div className="controls"><label>Mulai (opsional)<input type="date" disabled={researchBusy} value={startDate} onChange={e=>{setStartDate(e.target.value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null)}}/></label><label>Akhir (opsional)<input type="date" disabled={researchBusy} value={endDate} onChange={e=>{setEndDate(e.target.value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null)}}/></label></div><p>{series?series.symbol+" · "+labels[series.interval]+" · "+(researchFrom??"—")+" – "+(researchTo??"—")+" · "+researchCandles.length.toLocaleString("id-ID")+" candle":"Muat atau impor data pada Market & Chart."}</p><p>Rentang tahun hanya lengkap jika file sumber memang mencakup tahun tersebut. Tidak ada candle yang diisi secara sintetis.</p><h3>Advanced strategy</h3><div className="controls"><label>Rule<select value={rule} onChange={e=>setRule(e.target.value as StrategyConfig["rule"])}><option value="SMA_CROSS">SMA crossover</option><option value="RSI_REVERSAL">RSI reversal</option></select></label><label>Direction<select value={direction} onChange={e=>setDirection(e.target.value as StrategyConfig["direction"])}><option>LONG</option><option>SHORT</option><option>BOTH</option></select></label><label>Allocation %<input type="number" min="1" max="100" value={allocation} onChange={e=>setAllocation(Number(e.target.value))}/></label><label>Stop %<input type="number" min="0" max="50" value={stop} onChange={e=>setStop(Number(e.target.value))}/></label><label>Target %<input type="number" min="0" max="99" value={target} onChange={e=>setTarget(Number(e.target.value))}/></label><label>Spread bps<input type="number" min="0" value={spread} onChange={e=>setSpread(Number(e.target.value))}/></label><button className="primary" disabled={!series||series.interval!=="1d"} onClick={runAdvancedTest}>Run advanced</button></div>{advanced&&<><div className="metrics"><div>Return <strong>{fmt(advanced.returnPct)}%</strong></div><div>Drawdown <strong>{fmt(advanced.maxDrawdownPct)}%</strong></div><div>Closed trades <strong>{advanced.closedTrades}</strong></div><div>Profit factor <strong>{fmt(advanced.profitFactor)}</strong></div></div><Chart {...equityChart(advanced.equity)} oscillator dark={dark}/><p>{advanced.assumptions}</p></>}<p className="message">{strategyMessage}</p>{result&&<>{summary(result)}<div className="metrics">{Object.entries(metrics(result,researchCandles)).filter(([k])=>k!=="assumptions").map(([k,v])=><div key={k}>{k}<strong>{fmt(typeof v==="number"?v:null)}</strong></div>)}</div><p>{metrics(result,researchCandles).assumptions}</p><h3>Equity curve</h3><Chart {...equityChart(result.equity)} oscillator dark={dark}/><h3>Trade history</h3><div className="tableWrap"><table><thead><tr><th>Entry</th><th>Exit</th><th>P&L</th><th>Return</th></tr></thead><tbody>{result.trades.slice(-500).map((t,i)=><tr key={i}><td>{t.entryDate}</td><td>{t.exitDate}</td><td>{fmt(t.pnl)}</td><td>{fmt(t.returnPct)}%</td></tr>)}</tbody></table></div></>}</>}
       {tab==="Optimization"&&<><h1>Optimization Lab</h1><p>Empat kandidat SMA; pemilihan hanya berdasarkan data training 70%, lalu evaluasi pada holdout 30% yang tidak digunakan untuk seleksi. Walk-forward menggunakan jendela train/test kronologis yang menyesuaikan ukuran dataset.</p><div className="controls"><button className="primary" disabled={!series||series.interval!=="1d"} onClick={optimize}>Jalankan holdout</button><button disabled={!series||series.interval!=="1d"} onClick={runWalk}>Walk-forward</button></div><p className="message">{strategyMessage}</p>{optim&&<><p>Split {optim.splitDate} · Train {optim.trainObservations} · Holdout {optim.testObservations}</p><h3>Candidate {optim.candidate.fast}/{optim.candidate.slow}</h3>{summary(optim.candidate)}<h3>Baseline {optim.baseline.fast}/{optim.baseline.slow}</h3>{summary(optim.baseline)}<p>APPROVAL REQUIRED — hasil tidak diterapkan otomatis. Kinerja historis bukan jaminan masa depan.</p></>}{walk&&<><h3>Walk-forward: {walk.folds.length} folds</h3><div className="metrics"><div>Candidate mean <strong>{fmt(walk.candidateMeanPct)}%</strong></div><div>Baseline mean <strong>{fmt(walk.baselineMeanPct)}%</strong></div></div><div className="tableWrap"><table><thead><tr><th>Train</th><th>Test</th><th>Parameters</th><th>Candidate</th><th>Baseline</th></tr></thead><tbody>{walk.folds.map((v,i)=><tr key={i}><td>{v.trainingStart} – {v.trainingEnd}</td><td>{v.testStart} – {v.testEnd}</td><td>{v.fast}/{v.slow}</td><td>{fmt(v.candidateReturnPct)}%</td><td>{fmt(v.baselineReturnPct)}%</td></tr>)}</tbody></table></div><p>{walk.limitation} • APPROVAL REQUIRED</p></>}</>}
