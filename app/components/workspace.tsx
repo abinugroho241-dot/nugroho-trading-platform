@@ -11,6 +11,7 @@ import {backtest,evaluateCandidates,type Result} from "../../lib/strategy/backte
 import type {HistoricalSeries,AssetClass,Interval,Candle} from "../../lib/market/types";
 import {useLiveMarket} from "./use-live-market";
 import {auditHistory} from "../../lib/market/history-audit";
+import {readResearchDay,writeResearchDay} from "../../lib/market/research-cache";
 import { intervals,exchanges,fxWatch,stockWatch } from "../../lib/market/catalog";
 const labels:Record<Interval,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","45min":"M45","1h":"H1","2h":"H2","4h":"H4","8h":"H8","1d":"D1","1w":"W1","1mo":"MN1"};
 const defaultFormula='{"op":"ema","period":10,"source":{"field":"close"}}';
@@ -21,6 +22,7 @@ export default function Workspace(){
   const [tab,setTab]=useState<typeof tabs[number]>("Market & Chart"),[dark,setDark]=useState(true);
   const [asset,setAsset]=useState<AssetClass>("stock"),[symbol,setSymbol]=useState("IBM"),[timeframe,setTimeframe]=useState<Interval>("1d"),[exchange,setExchange]=useState(""),[provider,setProvider]=useState(""),[series,setSeries]=useState<HistoricalSeries|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("Data belum dimuat. Pilih simbol dan klik Muat data.");
   const [liveEnabled,setLiveEnabled]=useState(true),[startDate,setStartDate]=useState(""),[endDate,setEndDate]=useState(""),[researchBusy,setResearchBusy]=useState(false);
+  const [historyYear,setHistoryYear]=useState(2025),[historyLoading,setHistoryLoading]=useState(false),[historyProgress,setHistoryProgress]=useState("");
   const [kind,setKind]=useState<"candles"|"line"|"bar"|"area">("candles"),[volume,setVolume]=useState(true),[selected,setSelected]=useState<IndicatorId[]>(["SMA","EMA"]),[period,setPeriod]=useState(14);
   const [watch,setWatch]=useState<string[]>(["stock:IBM","forex:EUR/USD","commodity:XAU/USD","stock:BBCA.JK"]),[versions,setVersions]=useState<Saved[]>([]),[ready,setReady]=useState(false);
   const [formula,setFormula]=useState(defaultFormula),[customName,setCustomName]=useState("Custom EMA"),[customTrace,setCustomTrace]=useState<Trace|null>(null),[labMessage,setLabMessage]=useState("");
@@ -67,6 +69,54 @@ export default function Workspace(){
     }catch(e){setMessage("ERROR — "+(e instanceof Error?e.message:"CSV import failed"))}
     finally{setBusy(false)}
   }
+  async function loadAnnualGoldHistory(){
+    if(busy||researchBusy||historyLoading)return;
+    const year=historyYear;
+    const days:number[]=[];
+    for(let t=Date.UTC(year,0,1);t<Date.UTC(year+1,0,1);t+=86400000)days.push(t);
+    setHistoryLoading(true);setBusy(true);setHistoryProgress("Memulai "+year+"…");
+    setMessage("Mengambil histori asli XAU/USD M1 dari Dukascopy (bid), satu hari per permintaan…");
+    const full:Candle[]=[];
+    let cached=0,empty=0;
+    try{
+      for(let i=0;i<days.length;i++){
+        const date=new Date(days[i]).toISOString().slice(0,10);
+        const cacheKey="dukascopy:XAUUSD:1min:bid:"+date;
+        let candles:Candle[]|null=null;
+        try{candles=await readResearchDay(cacheKey)}catch{/* browser may disallow IndexedDB */}
+        if(candles!==null){cached++}else{
+          const res=await fetch("/api/preview/research/dukascopy?symbol=XAUUSD&side=bid&date="+date,{cache:"no-store"});
+          const body=await res.json();
+          if(!res.ok||body.status!=="CONNECTED"||!Array.isArray(body.candles)){
+            throw Error("Gagal mengunduh "+date+": "+String(body.error??"UPSTREAM_UNAVAILABLE"))
+          }
+          candles=body.candles as Candle[];
+          try{await writeResearchDay(cacheKey,candles)}catch{/* no persistent cache; data still usable */}
+        }
+        if(candles.length===0)empty++;
+        full.push(...candles);
+        if(full.length>600000)throw Error("Histori melebihi batas 600.000 candle.");
+        setHistoryProgress((i+1)+"/"+days.length+" hari · "+full.length.toLocaleString("id-ID")+" candle · "+cached+" hari dari cache");
+      }
+      full.sort((a,b)=>a.date.localeCompare(b.date));
+      for(let i=1;i<full.length;i++)if(full[i].date===full[i-1].date)throw Error("DUPLICATE_TIMESTAMP");
+      if(full.length<1000)throw Error("Data M1 tidak memadai untuk satu tahun; periksa sumber.");
+      const gold:HistoricalSeries={
+        provider:"dukascopy-bid",asset:"commodity",symbol:"XAU/USD",interval:"1min",
+        dataType:"HISTORICAL_INTRADAY",timezone:"UTC",candles:full,indicative:true
+      };
+      setSeries(gold);setAsset("commodity");setSymbol("XAU/USD");setTimeframe("1min");
+      setExchange("");setProvider("");setStartDate("");setEndDate("");
+      setResult(null);setOptim(null);setWalk(null);setAdvanced(null);setDiagnosis(null);setCustomTrace(null);
+      setTab("Backtesting");
+      setMessage("CONNECTED — "+full.length.toLocaleString("id-ID")+" candle XAU/USD M1 tahun "+year+
+        " dari Dukascopy BID. "+empty+" hari tidak memiliki candle (termasuk hari tutup). "+
+        "Biaya spread/slippage dalam backtest tetap asumsi terpisah; bid bukan harga konsolidasi bursa.");
+    }catch(e){
+      const why=e instanceof Error?e.message:"Gagal memuat histori tahunan";
+      setMessage("ERROR — "+why+". Data parsial tidak digunakan untuk backtest; hari yang selesai tetap tersimpan di cache jika didukung browser.");
+    }finally{setBusy(false);setHistoryLoading(false)}
+  }
   function executeResearch(mode:"basic"|"advanced"|"holdout"|"walk"){if(researchBusy||!series||researchCandles.length===0)return;setResearchBusy(true);setStrategyMessage("Menghitung "+researchCandles.length.toLocaleString("id-ID")+" candle…");const worker=new Worker(new URL("./research.worker.ts",import.meta.url));worker.onmessage=e=>{worker.terminate();setResearchBusy(false);if(!e.data.ok){setStrategyMessage(e.data.error??"Research failed");return}if(mode==="basic")setResult(e.data.result);else if(mode==="advanced")setAdvanced(e.data.result);else if(mode==="holdout")setOptim(e.data.result);else setWalk(e.data.result);setStrategyMessage("PASS — perhitungan selesai; candle terbuka tidak digunakan.")};worker.onerror=()=>{worker.terminate();setResearchBusy(false);setStrategyMessage("ERROR — research worker failed")};worker.postMessage({mode,candles:researchCandles,fast,slow,fee,slippage,config:{rule,direction,fast,slow,period,allocationPct:allocation,stopPct:stop,targetPct:target,feeBps:fee,spreadBps:spread,slippageBps:slippage}})}
   const runBacktest=()=>executeResearch("basic"),optimize=()=>executeResearch("holdout"),runAdvancedTest=()=>executeResearch("advanced");
   function exportReport(){if(!series||(!result&&!advanced&&!optim&&!walk))return;const payload={version:"0.5.0",provider:series.provider,asset:series.asset,symbol:series.symbol,interval:series.interval,from:researchFrom,to:researchTo,observations:researchCandles.length,baseline:result,advanced,holdout:optim,walkForward:walk,approval:"REQUIRED"};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="ntp-research-report.json";a.click();URL.revokeObjectURL(url)}
@@ -79,7 +129,9 @@ export default function Workspace(){
     <nav className="navTabs">{tabs.map(t=><button className={tab===t?"active":""} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     <div className="workspaceGrid"><aside><h3>Watchlist</h3>{watch.map(w=><button className="watch" key={w} onClick={()=>{const [a,s]=w.split(":");setAsset(a as AssetClass);setSymbol(s);setExchange(a==="stock"&&s.endsWith(".JK")?"XIDX":"");setProvider("");setTab("Market & Chart")}}>{w.replace(":"," · ")}</button>)}<button onClick={()=>{const key=asset+":"+symbol.toUpperCase();setWatch(w=>w.includes(key)?w:[...w,key])}}>+ Tambah simbol</button><hr/><h3>Priority markets</h3><button className="watch" onClick={()=>{setAsset("commodity");setSymbol("XAU/USD");setExchange("");setProvider("");setTab("Market & Chart")}}>XAUUSD · Gold</button><button className="watch" onClick={()=>{setAsset("stock");setSymbol("BBCA");setExchange("XIDX");setProvider("");setTab("Market & Chart")}}>IDX · Indonesia</button><h3>Forex pairs</h3>{fxWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("forex");setSymbol(s);setExchange("");setProvider("");setTab("Market & Chart")}}>{s}</button>)}<h3>IDX watch</h3>{stockWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("stock");setExchange("XIDX");setSymbol(s);setProvider("");setTab("Market & Chart")}}>{s}</button>)}<hr/><h3>System</h3><p>{series?"CONNECTED":"NOT CONNECTED"}</p><small>Pengaturan dan versi lokal disimpan pada perangkat ini. Tidak ada eksekusi order.</small></aside>
     <section className="panel">
-      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>Market<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="IBM / EUR/USD"/></label>{asset==="stock"&&<label>Exchange<select value={exchange} onChange={e=>{setExchange(e.target.value);setProvider("");if(e.target.value==="XIDX")setSymbol("BBCA")}}>{exchanges.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}<label>Timeframe<select value={timeframe} onChange={e=>setTimeframe(e.target.value as Interval)}>{intervals.map(t=><option key={t} value={t}>{labels[t]}</option>)}</select></label><label>Provider<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="">Auto</option><option value="alpha-vantage">Alpha Vantage</option><option value="biquote">Biquote (indicative)</option><option value="twelve-data">Twelve Data</option></select></label><button className="primary" disabled={busy||researchBusy} type="submit">{busy?"Loading…":"Muat data"}</button></form><p className="message">{message}</p><div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={liveEnabled} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle</label><span className="badge">{live.state}</span></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><small>CSV: pilih simbol dan timeframe sebelum import. Timestamp tanpa zona dianggap UTC. Gunakan data yang Anda berhak gunakan. Candle live tidak masuk backtest.</small>
+      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>Market<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="IBM / EUR/USD"/></label>{asset==="stock"&&<label>Exchange<select value={exchange} onChange={e=>{setExchange(e.target.value);setProvider("");if(e.target.value==="XIDX")setSymbol("BBCA")}}>{exchanges.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}<label>Timeframe<select value={timeframe} onChange={e=>setTimeframe(e.target.value as Interval)}>{intervals.map(t=><option key={t} value={t}>{labels[t]}</option>)}</select></label><label>Provider<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="">Auto</option><option value="alpha-vantage">Alpha Vantage</option><option value="biquote">Biquote (indicative)</option><option value="twelve-data">Twelve Data</option></select></label><button className="primary" disabled={busy||researchBusy} type="submit">{busy?"Loading…":"Muat data"}</button></form><p className="message">{message}</p><div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={liveEnabled} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle</label><span className="badge">{live.state}</span></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><div className="controls"><label>Data XAU/USD M1 satu tahun<select value={historyYear} onChange={e=>setHistoryYear(Number(e.target.value))} disabled={busy||researchBusy}><option value={2025}>2025</option><option value={2024}>2024</option><option value={2023}>2023</option></select></label><button className="primary" type="button" disabled={busy||researchBusy} onClick={()=>void loadAnnualGoldHistory()}>{historyLoading?"Mengunduh…":"Muat 1 tahun otomatis"}</button><span>{historyProgress}</span></div>
+      <small>Histori Dukascopy BID • riset pribadi • permintaan cloud bertahap; penyimpanan per hari di browser memungkinkan kelanjutan setelah koneksi terputus. Penawaran dan volume broker tidak mewakili seluruh pasar.</small>
+      <small>CSV: pilih simbol dan timeframe sebelum import. Timestamp tanpa zona dianggap UTC. Gunakan data yang Anda berhak gunakan. Candle live tidak masuk backtest.</small>
       {historyAudit&&<div className="message" role="status"><strong>Audit histori:</strong>{" "}
         {historyAudit.observations.toLocaleString("id-ID")} candle ·{" "}
         {historyAudit.spanDays.toFixed(1)} hari ·{" "}
