@@ -16,7 +16,8 @@
     "react": "latest",
     "react-dom": "latest",
     "lightweight-charts": "^5.1.0",
-    "@microsoft/signalr": "^10.0.0"
+    "@microsoft/signalr": "^10.0.0",
+    "dukascopy-node": "1.46.4"
   },
   "devDependencies": {
     "typescript": "latest",
