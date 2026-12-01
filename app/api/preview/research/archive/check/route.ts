@@ -1,6 +1,8 @@
 import {parseGoldM1Archive,ARCHIVE_URL,SOURCE_PAGE,SOURCE_LICENSE} from "../../../../../../lib/market/sepaul-archive";
 import {auditHistory} from "../../../../../../lib/market/history-audit";
 import {backtest} from "../../../../../../lib/strategy/backtest";
+import {runAdvanced} from "../../../../../../lib/strategy/advanced";
+import {indicatorRules,type IndicatorRule} from "../../../../../../lib/strategy/indicator-signals";
 
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -14,7 +16,11 @@ export async function GET(request:Request){
     return result({status:"NOT CONNECTED",error:"PREVIEW_ONLY"},403);
   if(!process.env.NTP_ACCESS_TOKEN)
     return result({status:"NOT CONNECTED",error:"OWNER_ACCESS_NOT_CONFIGURED"},503);
-  const year=Number(new URL(request.url).searchParams.get("year")||"2025");
+  const params=new URL(request.url).searchParams;
+  const year=Number(params.get("year")||"2025");
+  const indicatorName=params.get("indicator")||"";
+  if(indicatorName&&!indicatorRules.some(rule=>rule.id===indicatorName))
+    return result({status:"ERROR",error:"INVALID_INDICATOR_RULE"},400);
   if(!Number.isInteger(year)||year<2021||year>2025)
     return result({status:"ERROR",error:"INVALID_YEAR"},400);
   try{
@@ -26,6 +32,11 @@ export async function GET(request:Request){
     if(candles.length<150000)throw Error("YEAR_DATA_INCOMPLETE");
     const audit=auditHistory(candles,"1min");
     const research=backtest(candles,5,10,10000,10,5);
+    const advanced=indicatorName?runAdvanced(candles,{
+      rule:indicatorName as IndicatorRule,direction:"LONG",
+      fast:5,slow:10,period:14,allocationPct:25,
+      stopPct:1,targetPct:2,feeBps:10,spreadBps:2,slippageBps:5
+    }):null;
     return result({
       status:"PASS",test:"ACTUAL_ANNUAL_XAUUSD_M1",
       source:SOURCE_PAGE,license:SOURCE_LICENSE,
@@ -35,6 +46,13 @@ export async function GET(request:Request){
       duplicateTimestamps:audit.duplicateTimestamps,
       missingMinuteSlotsHeuristic:audit.missingIntervalsWithinSessions,
       archiveDuplicatesRemoved:dataset.duplicatesRemoved,
+      indicatorBacktest:advanced?{
+        rule:indicatorName,observations:advanced.observations,
+        totalReturnPct:advanced.returnPct,maxDrawdownPct:advanced.maxDrawdownPct,
+        closedTrades:advanced.closedTrades,winRatePct:advanced.winRatePct,
+        openPosition:advanced.openPosition,
+        simulatedExecution:"CLOSE_SIGNAL_NEXT_OPEN",tradeCosts:{feeBps:10,spreadBps:2,slippageBps:5}
+      }:undefined,
       baseline:{
         strategy:"SMA_5_10_CROSS",
         initialCapital:research.initial,endingEquity:research.final,
