@@ -258,3 +258,27 @@ footer{padding:15px 2px;font-size:10px}
 .tradeDragHint button{font-size:12px;padding:7px 10px}
 .tradeDragCurrentPrice{font-family:ui-monospace,Consolas,monospace;margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700}
 .chartTickAge{font-size:9px;opacity:.9}
+
+/* Pine drawings originate from actual Pine runtime objects, not generated trade advice. */
+.pineScriptBox,
+.pineRealizedTrade,
+.pineScriptLine,
+.pineScriptLabel{position:absolute;pointer-events:none;box-sizing:border-box}
+.pineScriptBox{z-index:4;display:flex;align-items:flex-start;justify-content:center;
+  border-style:solid;min-height:3px;min-width:3px;overflow:hidden}
+.pineScriptBox span{display:inline-block;max-width:100%;padding:1px 4px;
+  color:var(--text);background:rgba(8,15,26,.8);font:600 10px ui-monospace,monospace;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pineScriptLine{z-index:6;transform-origin:left center;border-radius:2px;min-height:1px}
+.pineScriptLabel{z-index:7;max-width:125px;min-width:18px;
+  transform:translate(-50%,-105%);padding:3px 5px;border-radius:3px;
+  font:700 10px/1.15 ui-sans-serif,system-ui,sans-serif;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 1px 2px rgba(0,0,0,.2);box-shadow:0 1px 5px rgba(0,0,0,.25)}
+.pineRealizedTrade{z-index:3;min-width:3px;min-height:3px;border:1px solid;
+  display:flex;justify-content:center;align-items:center}
+.pineRealizedTrade.positive{background:rgba(16,185,129,.13);border-color:rgba(16,185,129,.55)}
+.pineRealizedTrade.negative{background:rgba(244,63,94,.13);border-color:rgba(244,63,94,.55)}
+.pineRealizedTrade span{font:600 9px ui-monospace,monospace;color:var(--text);
+  background:rgba(8,15,26,.83);padding:1px 3px;border-radius:2px}
+.tradeZone{z-index:9}.tradeLine{z-index:14}.tradeLine.entry{z-index:16}
