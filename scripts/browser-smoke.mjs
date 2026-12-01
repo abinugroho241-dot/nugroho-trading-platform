@@ -80,6 +80,7 @@ try{
   await page.getByRole("button",{name:"+ Tambah Box TP/SL"}).click();
   const entryHandle=page.locator(".tradeLine.entry");
   await entryHandle.waitFor({timeout:10000});
+  await entryHandle.scrollIntoViewIfNeeded();
   const originalEntry=Number(await entryHandle.getAttribute("aria-valuenow"));
   assert.ok(Number.isFinite(originalEntry)&&originalEntry>0);
   const entryRect=await entryHandle.boundingBox();
@@ -88,9 +89,22 @@ try{
   await page.mouse.down();
   await page.mouse.move(entryRect.x+Math.min(entryRect.width-15,110),entryRect.y-55,{steps:12});
   await page.mouse.up();
+  try{
+    await page.waitForFunction((old)=>{
+      const v=Number(document.querySelector(".tradeLine.entry")?.getAttribute("aria-valuenow"));
+      return Number.isFinite(v)&&Math.abs(v-old)>.001;
+    },originalEntry,{timeout:2500});
+  }catch{
+    const nowValue=await entryHandle.getAttribute("aria-valuenow");
+    const dom=await entryHandle.evaluate(el=>({
+      rect:el.getBoundingClientRect().toJSON(),
+      touchAction:getComputedStyle(el).touchAction,
+      pointerEvents:getComputedStyle(el).pointerEvents
+    }));
+    throw Error("Draggable Entry failed: initial="+originalEntry+
+      ", after="+nowValue+", startRect="+JSON.stringify(entryRect)+", DOM="+JSON.stringify(dom));
+  }
   const movedEntry=Number(await entryHandle.getAttribute("aria-valuenow"));
-  assert.ok(Math.abs(movedEntry-originalEntry)>.001,
-    "Draggable Entry did not move to the chart price");
   const targetBefore=Number(await page.locator(".tradeLine.target").getAttribute("aria-valuenow"));
   const stopBefore=Number(await page.locator(".tradeLine.stop").getAttribute("aria-valuenow"));
   assert.ok(targetBefore>movedEntry&&stopBefore<movedEntry,"TP and SL must stay valid after moving Entry");
