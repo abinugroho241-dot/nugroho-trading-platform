@@ -188,3 +188,73 @@ footer{padding:15px 2px;font-size:10px}
 .pineModalFooter button{padding:7px 18px;font-size:12px}
 @media(max-width:520px){.pineModal{height:95dvh}.pineSettingsGrid{grid-template-columns:1fr 1fr;gap:10px}
 .pineStyleRow{grid-template-columns:minmax(0,1fr) 72px 76px}.pineModalTabs{gap:0}}
+
+/* Precision chart drawings: generous drag targets and visible price handles */
+.tradeLine{
+  height:28px!important;
+  padding:0 2px!important;
+  transform:translateY(-50%)!important;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  pointer-events:auto;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  cursor:ns-resize;
+  border-top:none!important;
+  text-align:right;
+  white-space:nowrap;
+  overflow:visible;
+  background:linear-gradient(to bottom,transparent calc(50% - .5px),currentColor 50%,transparent calc(50% + .5px));
+}
+.tradeLine:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tradeLine .tradeDragLabel{
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  min-height:24px;
+  padding:3px 7px;
+  border-radius:5px;
+  background:rgba(10,16,26,.93);
+  border:1px solid currentColor;
+  color:inherit;
+  font-size:12px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 8px rgba(0,0,0,.24);
+}
+.tradeLine.entry{z-index:13}
+.chartFrame.picking .chartCanvas{cursor:crosshair!important}
+.tradePickPreview{
+  position:absolute;
+  right:6px;
+  z-index:22;
+  transform:translateY(-50%);
+  padding:5px 9px;
+  border:1px solid #7dd3fc;
+  border-radius:6px;
+  background:rgba(10,24,43,.94);
+  color:#e0f2fe;
+  font-family:ui-monospace,Consolas,monospace;
+  font-size:12px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  pointer-events:none;
+  white-space:nowrap;
+}
+.tradeDragHint{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:8px 10px;
+  background:var(--inset);
+  border:1px solid var(--border);
+  border-radius:7px;
+  margin:9px 0;
+  font-size:12px;
+}
+.tradeDragHint button{font-size:12px;padding:7px 10px}
+.tradeDragCurrentPrice{font-family:ui-monospace,Consolas,monospace;margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700}
+.chartTickAge{font-size:9px;opacity:.9}
