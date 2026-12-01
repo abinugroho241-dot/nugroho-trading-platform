@@ -1,8 +1,5 @@
 name: NTP Preview Validation
 on:
-  push:
-    branches:
-      - feature/market-data-engine
   workflow_dispatch:
   pull_request:
     branches:
@@ -32,3 +29,9 @@ jobs:
         run: npm run typecheck
       - name: Build Next.js app
         run: npx next build
+      - name: Install Chromium for browser validation
+        run: |
+          npm install --no-save --no-audit --no-fund playwright
+          npx playwright install chromium --with-deps
+      - name: Browser interaction smoke test
+        run: node scripts/browser-smoke.mjs
