@@ -18,7 +18,7 @@ type Props={
   onReset:()=>void;
   onInputChange:(key:string,value:number)=>void;
   onPlotStyleChange:(index:number,style:{color?:string;width?:number})=>void;
-  onRuntimeApply:(source:string,result:RuntimePineResult,inputs:Record<string,number|string|boolean>)=>void;
+  onRuntimeApply:(source:string,result:RuntimePineResult,inputs:Record<string,number|string|boolean>,styles:Record<string,PineStyle>)=>void;
   onRuntimeClear:()=>void;
   onSourceApplied:(source:string,inputs:Record<string,number|string|boolean>)=>void;
 };
@@ -58,8 +58,8 @@ export default function PineEditor({
 
   const characters=source.length;
   const lineCount=useMemo(()=>source.split(/\r\n|\n|\r/).length,[source]);
-  async function analyzeAndApply(script=source,overrideInputs=inputs){
-    setAudit(null);
+  async function analyzeAndApply(script=source,overrideInputs=inputs,overrideStyles=plotStyles){
+    setAudit(null);setRuntime(null);onRuntimeClear();
     if(running)return;
     setRunning(true);
     try{
@@ -84,7 +84,7 @@ export default function PineEditor({
         }catch{/* Try extended engine for unsupported indicator syntax. */}
       }
       const result=await executePineWorker(script,candles,combinedInputs);
-      setRuntime(result);onReset();onRuntimeApply(script,result,combinedInputs);
+      setRuntime(result);onReset();onRuntimeApply(script,result,combinedInputs,overrideStyles);
       setMessage("PASS EKSPERIMENTAL — "+result.plots.length+" plot, "+
         result.signals.length+" sinyal, "+result.observations+
         " candle. Kesetaraan TradingView belum terverifikasi.");
@@ -97,7 +97,7 @@ export default function PineEditor({
   function handleSettingsApply(value:PineSettingsValue){
     setShowSettings(false);setSource(value.source);setInputs(value.inputs);
     setPlotStyles(value.styles);
-    if(runtime||!program){void analyzeAndApply(value.source,value.inputs);}
+    if(runtime||!program){void analyzeAndApply(value.source,value.inputs,value.styles);}
     else{
       try{
         const compiled=compilePineSubset(value.source);
@@ -112,7 +112,7 @@ export default function PineEditor({
           if(typeof v==="number"&&compiled.inputs.some(i=>i.key===key))onInputChange(key,v);
         }
         setMessage("Pengaturan indikator diperbarui.");
-      }catch{void analyzeAndApply(value.source,value.inputs)}
+      }catch{void analyzeAndApply(value.source,value.inputs,value.styles)}
     }
   }
   function saveVersion(){
@@ -200,7 +200,7 @@ export default function PineEditor({
        </div>
        <small>{runtime.caveat}</small>
      </div>}
-    {audit&&<div className="tradeBoxPanel">
+    {audit&&!runtime&&<div className="tradeBoxPanel">
       <h3>Hasil audit Pine — {audit.title??"Tanpa judul"}</h3>
       <div className="metrics">
         <div>Jenis kode<strong>{audit.kind.toUpperCase()}</strong></div>
