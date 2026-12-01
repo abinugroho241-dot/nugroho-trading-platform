@@ -45,6 +45,14 @@ try{
     await route.fulfill({status:200,contentType:"application/json",
       body:JSON.stringify({data:fakeSeries})});
   });
+  // Force the SignalR negotiate to fail so the app's ordinary polling fallback gets a deterministic test tick.
+  await page.route("https://biquote.io/hubs/**",route=>route.fulfill({status:503,body:"test only"}));
+  await page.route("https://biquote.io/api/**",route=>route.fulfill({
+    status:200,contentType:"application/json",
+    headers:{"access-control-allow-origin":"*","cache-control":"no-store"},
+    body:JSON.stringify({symbol:"XAUUSD",mid:3655.25,
+      timestamp:new Date().toISOString(),stale:false,marketState:"open"})
+  }));
   await page.goto(base+"/?autoHistory=off",{waitUntil:"domcontentloaded",timeout:30000});
   await page.locator(".brand").waitFor({timeout:15000});
   assert.match(await page.locator(".brand").innerText(),/NTP/);
@@ -60,6 +68,13 @@ try{
   await page.getByRole("button",{name:"Emas Live"}).click();
   await page.locator(".chartFrame").first().waitFor({timeout:15000});
   await page.waitForFunction(()=>Boolean(document.querySelector(".quote strong")?.textContent?.trim()),null,{timeout:15000});
+  // The clock must be physically attached to the moving price marker and advance once a second.
+  await page.locator(".chartLivePricePill").waitFor({timeout:18000});
+  const clockFirst=await page.locator(".chartLivePricePill span").textContent();
+  assert.match(clockFirst??"",/^\d{2}:\d{2}$/);
+  await page.waitForTimeout(1250);
+  const clockSecond=await page.locator(".chartLivePricePill span").textContent();
+  assert.notEqual(clockFirst,clockSecond,"Live candle clock did not move with the price");
 
   // Change language and ensure the navigation really updates.
   await page.getByRole("combobox",{name:"Language"}).selectOption("en");
@@ -95,8 +110,32 @@ try{
   await page.locator(".chartToolActions button").filter({hasText:"Exit"}).click();
   await page.waitForFunction(()=>!document.fullscreenElement,null,{timeout:5000});
 
+  // Execute an actual Pine strategy (not the legacy indicator-only subset) inside the browser worker.
+  await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
+  const strategy=`//@version=6
+strategy("EMA Cross Demo",overlay=true,initial_capital=10000)
+fastLen = input.int(5, "Fast")
+slowLen = input.int(10, "Slow")
+fastMA = ta.ema(close,fastLen)
+slowMA = ta.ema(close,slowLen)
+plot(fastMA,title="Fast EMA")
+plot(slowMA,title="Slow EMA")
+if ta.crossover(fastMA,slowMA)
+    strategy.entry("Long",strategy.long)
+if ta.crossunder(fastMA,slowMA)
+    strategy.close("Long")`;
+  await page.locator(".pineEditorSource").fill(strategy);
+  await page.getByRole("button",{name:"Analisis & Jalankan Pine"}).click();
+  try{await page.getByText(/PASS EKSPERIMENTAL/).waitFor({timeout:20000});}
+  catch{
+    const errors=await page.locator(".message").allInnerTexts();
+    throw Error("Pine browser strategy runtime: "+errors.join(" | "));
+  }
+  await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
+  await page.locator(".pineActiveToolbar").waitFor({timeout:15000});
+
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
-  console.log("BROWSER_SMOKE_PASS: watchlist, language, mock M1 chart, Pine inputs, settings tabs, fullscreen");
+  console.log("BROWSER_SMOKE_PASS: star watchlist, languages, real Chromium mock feed countdown, Pine manual settings, fullscreen, experimental strategy browser worker");
 }finally{
   if(browser)await browser.close();
   server.kill("SIGTERM");
