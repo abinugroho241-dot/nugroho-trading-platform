@@ -408,7 +408,127 @@ export default function Workspace(){
         }:null)}/>
         <button className="primary" type="button" onClick={()=>setTab("Market & Chart")}>Lihat hasil pada chart</button></>}
       {tab==="Custom Lab"&&<><h1>Custom Indicator Lab</h1><p>Formula deklaratif aman, tanpa eksekusi JavaScript atau Pine Script mentah. Pine Script memerlukan konversi dan validasi manual oleh ChatGPT.</p><label>Nama<input value={customName} onChange={e=>setCustomName(e.target.value)}/></label><textarea rows={8} value={formula} onChange={e=>setFormula(e.target.value)}/><label>Import file JSON<input type="file" accept=".json,application/json" onChange={async e=>{const f=e.target.files?.[0];if(f){if(f.size>20000){setLabMessage("File terlalu besar");return}setFormula(await f.text())}}}/></label><p>Operator: sma, ema, add, sub, mul, div; field: open, high, low, close, volume; constant. Batas kompleksitas diterapkan.</p><div className="controls"><button onClick={()=>applyFormula()}>Validasi & hitung</button><button className="primary" onClick={()=>applyFormula(true)}>Setujui & simpan versi</button></div><p className="message">{labMessage}</p>{diagnosis&&<div className="metrics"><div>Prefix stability <strong>{diagnosis.prefixStability}</strong></div><div>Valid outputs <strong>{diagnosis.validOutputs}</strong></div><div>Warm-up / missing <strong>{diagnosis.warmupOrMissing}</strong></div></div>}{diagnosis&&<p>Profitability: NOT TESTED — belum ada aturan entry/exit. {diagnosis.claim}</p>}</>}
-      {tab==="Backtesting"&&<><h1>Strategy Backtesting</h1><p>Backtest dan validasi pada tahap ini hanya D1. Harga Biquote bersifat indikatif. Long-only SMA crossover; sinyal pada penutupan candle, eksekusi saat pembukaan candle berikutnya. Posisi terbuka dinilai mark-to-market, bukan transaksi fiktif.</p><div className="controls"><label>Fast<input type="number" min="2" value={fast} onChange={e=>setFast(Number(e.target.value))}/></label><label>Slow<input type="number" min="3" value={slow} onChange={e=>setSlow(Number(e.target.value))}/></label><label>Fee bps<input type="number" min="0" value={fee} onChange={e=>setFee(Number(e.target.value))}/></label><label>Slippage bps<input type="number" min="0" value={slippage} onChange={e=>setSlippage(Number(e.target.value))}/></label><button className="primary" onClick={runBacktest} disabled={!series||researchBusy}>Run backtest</button></div><div className="controls"><label>Mulai (opsional)<input type="date" disabled={researchBusy} value={startDate} onChange={e=>{setStartDate(e.target.value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null)}}/></label><label>Akhir (opsional)<input type="date" disabled={researchBusy} value={endDate} onChange={e=>{setEndDate(e.target.value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null)}}/></label></div><p>{series?series.symbol+" · "+labels[series.interval]+" · "+(researchFrom??"—")+" – "+(researchTo??"—")+" · "+researchCandles.length.toLocaleString("id-ID")+" candle":"Muat atau impor data pada Market & Chart."}</p><p>Rentang tahun hanya lengkap jika file sumber memang mencakup tahun tersebut. Tidak ada candle yang diisi secara sintetis.</p><h3>Advanced strategy</h3><div className="controls"><label>Rule<select value={rule} onChange={e=>setRule(e.target.value as StrategyConfig["rule"])}><option value="SMA_CROSS">SMA crossover</option><option value="RSI_REVERSAL">RSI reversal</option></select></label><label>Direction<select value={direction} onChange={e=>setDirection(e.target.value as StrategyConfig["direction"])}><option>LONG</option><option>SHORT</option><option>BOTH</option></select></label><label>Allocation %<input type="number" min="1" max="100" value={allocation} onChange={e=>setAllocation(Number(e.target.value))}/></label><label>Stop %<input type="number" min="0" max="50" value={stop} onChange={e=>setStop(Number(e.target.value))}/></label><label>Target %<input type="number" min="0" max="99" value={target} onChange={e=>setTarget(Number(e.target.value))}/></label><label>Spread bps<input type="number" min="0" value={spread} onChange={e=>setSpread(Number(e.target.value))}/></label><button className="primary" disabled={!series||series.interval!=="1d"} onClick={runAdvancedTest}>Run advanced</button></div>{advanced&&<><div className="metrics"><div>Return <strong>{fmt(advanced.returnPct)}%</strong></div><div>Drawdown <strong>{fmt(advanced.maxDrawdownPct)}%</strong></div><div>Closed trades <strong>{advanced.closedTrades}</strong></div><div>Profit factor <strong>{fmt(advanced.profitFactor)}</strong></div></div><Chart {...equityChart(advanced.equity)} oscillator dark={dark} timezone={chartTimezone} language={language}/><p>{advanced.assumptions}</p></>}<p className="message">{strategyMessage}</p>{result&&<>{summary(result)}<div className="metrics">{Object.entries(metrics(result,researchCandles)).filter(([k])=>k!=="assumptions").map(([k,v])=><div key={k}>{k}<strong>{fmt(typeof v==="number"?v:null)}</strong></div>)}</div><p>{metrics(result,researchCandles).assumptions}</p><h3>Equity curve</h3><Chart {...equityChart(result.equity)} oscillator dark={dark} timezone={chartTimezone} language={language}/><h3>Trade history</h3><div className="tableWrap"><table><thead><tr><th>Entry</th><th>Exit</th><th>P&L</th><th>Return</th></tr></thead><tbody>{result.trades.slice(-500).map((t,i)=><tr key={i}><td>{t.entryDate}</td><td>{t.exitDate}</td><td>{fmt(t.pnl)}</td><td>{fmt(t.returnPct)}%</td></tr>)}</tbody></table></div></>}</>}
+      {tab==="Backtesting"&&<>
+        <div className="sectionTitleRow">
+          <div><h1>{t("Backtest Indikator","Indicator Backtesting")}</h1>
+            <small>{series?series.symbol+" · "+labels[series.interval]+" · "+
+              researchCandles.length.toLocaleString("id-ID")+" candles":t("Pilih data pada tab Grafik","Load data in Chart tab")}</small>
+          </div>
+          <span className="modeChip">{t("SIMULASI","SIMULATION")}</span>
+        </div>
+        <div className="backtestCore">
+          <div className="settingsGrid">
+            <label>{t("Strategi Indikator","Indicator Strategy")}
+              <select value={rule} onChange={e=>{
+                setRule(e.target.value as StrategyConfig["rule"]);setAdvanced(null);
+              }}>
+                {indicatorRules.map(opt=><option key={opt.id} value={opt.id}>
+                  {language==="id"?opt.idLabel:opt.enLabel}</option>)}
+              </select>
+            </label>
+            <label>{t("Arah","Direction")}
+              <select value={direction} onChange={e=>setDirection(e.target.value as StrategyConfig["direction"])}>
+                <option value="LONG">LONG</option><option value="SHORT">SHORT</option>
+                <option value="BOTH">{t("Keduanya","Both")}</option>
+              </select>
+            </label>
+            {(rule==="SMA_CROSS"||rule==="EMA_CROSS")&&<>
+              <label>{t("Periode Cepat","Fast Period")}
+                <input type="number" min="2" max="199" value={fast} onChange={e=>setFast(Number(e.target.value))}/>
+              </label>
+              <label>{t("Periode Lambat","Slow Period")}
+                <input type="number" min="3" max="200" value={slow} onChange={e=>setSlow(Number(e.target.value))}/>
+              </label>
+            </>}
+            {(rule==="RSI_REVERSAL"||rule==="BB_REVERSION"||rule==="SUPERTREND_FLIP")&&
+              <label>{t("Periode Indikator","Indicator Period")}
+                <input type="number" min="2" max="200" value={period} onChange={e=>setPeriod(Number(e.target.value))}/>
+              </label>}
+            <label>{t("Ukuran Posisi (%)","Position Size (%)")}
+              <input type="number" min="1" max="100" value={allocation}
+                onChange={e=>setAllocation(Number(e.target.value))}/>
+            </label>
+          </div>
+          <p className="subtleDataNote">
+            {indicatorRules.find(opt=>opt.id===rule)?.description}.
+            {" "}{t("Sinyal setelah candle tutup; eksekusi pada pembukaan candle berikutnya.",
+             "Signals on candle close; orders simulated at the next open.")}
+          </p>
+          <div className="controls">
+            <label>{t("Dari Tanggal","From Date")}
+              <input type="date" disabled={researchBusy} value={startDate}
+                onChange={e=>{setStartDate(e.target.value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null)}}/>
+            </label>
+            <label>{t("Sampai Tanggal","To Date")}
+              <input type="date" disabled={researchBusy} value={endDate}
+                onChange={e=>{setEndDate(e.target.value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null)}}/>
+            </label>
+            <button className="primary" type="button" disabled={!series||researchBusy||researchCandles.length<35}
+              onClick={runAdvancedTest}>
+              {researchBusy?t("Menghitung…","Calculating…"):t("Jalankan Backtest","Run Backtest")}
+            </button>
+          </div>
+          <details className="dataDetails">
+            <summary>{t("Biaya, Stop Loss & Take Profit","Costs, Stop Loss & Take Profit")}</summary>
+            <div className="settingsGrid">
+              <label>{t("Komisi (bps)","Commission (bps)")}
+                <input type="number" min="0" max="1000" value={fee} onChange={e=>setFee(Number(e.target.value))}/>
+              </label>
+              <label>{t("Spread (bps)","Spread (bps)")}
+                <input type="number" min="0" max="1000" value={spread} onChange={e=>setSpread(Number(e.target.value))}/>
+              </label>
+              <label>{t("Slippage (bps)","Slippage (bps)")}
+                <input type="number" min="0" max="1000" value={slippage} onChange={e=>setSlippage(Number(e.target.value))}/>
+              </label>
+              <label>{t("Stop Loss (%)","Stop Loss (%)")}
+                <input type="number" min="0" max="50" value={stop} onChange={e=>setStop(Number(e.target.value))}/>
+              </label>
+              <label>{t("Take Profit (%)","Take Profit (%)")}
+                <input type="number" min="0" max="99" value={target} onChange={e=>setTarget(Number(e.target.value))}/>
+              </label>
+            </div>
+          </details>
+          {strategyMessage&&<p className="message" role="status">{strategyMessage}</p>}
+          {advanced&&<>
+            <div className="metrics">
+              <div>{t("Imbal Hasil","Return")}<strong>{fmt(advanced.returnPct)}%</strong></div>
+              <div>{t("Drawdown Maks.","Max Drawdown")}<strong>{fmt(advanced.maxDrawdownPct)}%</strong></div>
+              <div>{t("Transaksi Ditutup","Closed Trades")}<strong>{advanced.closedTrades}</strong></div>
+              <div>{t("Tingkat Kemenangan","Win Rate")}<strong>{fmt(advanced.winRatePct)}%</strong></div>
+              <div>Profit Factor<strong>{fmt(advanced.profitFactor)}</strong></div>
+            </div>
+            <h3>{t("Kurva Ekuitas","Equity Curve")}</h3>
+            <Chart {...equityChart(advanced.equity)} oscillator dark={dark}
+              timezone={chartTimezone} language={language}/>
+            <details className="dataDetails">
+              <summary>{t("Riwayat Transaksi","Trade History")} ({advanced.trades.length})</summary>
+              <div className="tableWrap"><table>
+                <thead><tr><th>{t("Arah","Side")}</th><th>Entry</th><th>Exit</th>
+                  <th>P&amp;L</th><th>{t("Alasan","Reason")}</th></tr></thead>
+                <tbody>{advanced.trades.slice(-100).map((trade,i)=><tr key={i}>
+                  <td>{trade.side}</td><td>{trade.entryDate}</td><td>{trade.exitDate}</td>
+                  <td>{fmt(trade.pnl)}</td><td>{trade.reason}</td>
+                </tr>)}</tbody>
+              </table></div>
+            </details>
+            <small className="subtleDataNote">{advanced.assumptions} •
+              {t(" Simulasi, bukan saran investasi."," Simulation, not investment advice.")}</small>
+          </>}
+        </div>
+        <details className="dataDetails legacyBacktest">
+          <summary>{t("Backtest SMA sederhana (model lama)","Simple SMA Backtest (legacy)")}</summary>
+          <div className="controls">
+            <label>Fast<input type="number" min="2" max="199" value={fast} onChange={e=>setFast(Number(e.target.value))}/></label>
+            <label>Slow<input type="number" min="3" max="200" value={slow} onChange={e=>setSlow(Number(e.target.value))}/></label>
+            <button type="button" onClick={runBacktest} disabled={!series||researchBusy}>{t("Jalankan SMA","Run SMA")}</button>
+          </div>
+          {result&&<>{summary(result)}
+            <Chart {...equityChart(result.equity)} oscillator dark={dark}
+              timezone={chartTimezone} language={language}/>
+            <small>{metrics(result,researchCandles).assumptions}</small>
+          </>}
+        </details>
+      </>}
       {tab==="Optimization"&&<><h1>Optimization Lab</h1><p>Empat kandidat SMA; pemilihan hanya berdasarkan data training 70%, lalu evaluasi pada holdout 30% yang tidak digunakan untuk seleksi. Walk-forward menggunakan jendela train/test kronologis yang menyesuaikan ukuran dataset.</p><div className="controls"><button className="primary" disabled={!series||series.interval!=="1d"} onClick={optimize}>Jalankan holdout</button><button disabled={!series||series.interval!=="1d"} onClick={runWalk}>Walk-forward</button></div><p className="message">{strategyMessage}</p>{optim&&<><p>Split {optim.splitDate} · Train {optim.trainObservations} · Holdout {optim.testObservations}</p><h3>Candidate {optim.candidate.fast}/{optim.candidate.slow}</h3>{summary(optim.candidate)}<h3>Baseline {optim.baseline.fast}/{optim.baseline.slow}</h3>{summary(optim.baseline)}<p>APPROVAL REQUIRED — hasil tidak diterapkan otomatis. Kinerja historis bukan jaminan masa depan.</p></>}{walk&&<><h3>Walk-forward: {walk.folds.length} folds</h3><div className="metrics"><div>Candidate mean <strong>{fmt(walk.candidateMeanPct)}%</strong></div><div>Baseline mean <strong>{fmt(walk.baselineMeanPct)}%</strong></div></div><div className="tableWrap"><table><thead><tr><th>Train</th><th>Test</th><th>Parameters</th><th>Candidate</th><th>Baseline</th></tr></thead><tbody>{walk.folds.map((v,i)=><tr key={i}><td>{v.trainingStart} – {v.trainingEnd}</td><td>{v.testStart} – {v.testEnd}</td><td>{v.fast}/{v.slow}</td><td>{fmt(v.candidateReturnPct)}%</td><td>{fmt(v.baselineReturnPct)}%</td></tr>)}</tbody></table></div><p>{walk.limitation} • APPROVAL REQUIRED</p></>}</>}
       {tab==="Alerts"&&<><h1>Alerts Center</h1><p>Evaluasi berdasarkan candle terakhir yang sudah dimuat, bukan monitoring real-time atau notifikasi terjadwal.</p><div className="controls"><label>Condition<select value={alertType} onChange={e=>setAlertType(e.target.value as "above"|"below")}><option value="above">Close above</option><option value="below">Close below</option></select></label><label>Price<input type="number" min="0" step="any" value={alertPrice} onChange={e=>setAlertPrice(e.target.value)}/></label><button className="primary" disabled={!last} onClick={()=>{const p=Number(alertPrice);if(!last||!Number.isFinite(p)||p<=0){setAlertReport("Invalid threshold");return}const hit=alertType==="above"?last.close>p:last.close<p;setAlertReport((hit?"TRIGGERED":"NOT TRIGGERED")+" • "+last.date+" • "+series?.symbol)}}>Check condition</button></div><p>{alertReport}</p></>}{tab==="Research Reports"&&<><h1>Research Reports</h1><p>Ekspor hasil yang benar-benar dihitung beserta tanggal, sumber, biaya dan status persetujuan. Tidak ada pengiriman data eksternal.</p><button className="primary" disabled={!series||(!result&&!advanced&&!optim&&!walk)} onClick={exportReport}>Download JSON report</button></>}{tab==="System Settings"&&<><h1>System Settings</h1><div className="cards"><article>Preview authentication<p>Vercel Authentication</p></article><article>Market provider<p>{series?"CONNECTED (last request)":"NOT CONNECTED"}</p></article><article>Cloud database<p>NOT CONNECTED — schema prepared</p></article><article>Direct OpenAI API<p>NOT CONNECTED</p></article><article>ChatGPT research connector<p>Read-only research endpoints prepared and tested</p></article><article>Live trading<p>DISABLED</p></article></div><small>Production release requires independent owner authentication, provider credentials and approval.</small></>}{tab==="Version History"&&<><h1>Version History</h1><p>Versi formula tidak ditimpa. Penyimpanan lokal untuk Preview, belum database cloud.</p>{versions.map((v,i)=><article key={v.id}><strong>{v.name} · v{i+1}</strong><p>{new Date(v.created).toLocaleString("id-ID")}</p><button onClick={()=>{setFormula(v.formula);setCustomName(v.name);setTab("Custom Lab")}}>Buka versi</button></article>)}{!versions.length&&<p>Belum ada versi tersimpan.</p>}</>}
     </section></div><footer>NTP 3.0 · {t("Hanya riset dan simulasi. Tidak mengeksekusi transaksi.","Research and simulation only. No live orders.")}</footer>
