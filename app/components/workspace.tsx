@@ -391,7 +391,11 @@ export default function Workspace(){
         onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/>
       {(pineProgram||runtimePine)&&<div className="pineActiveToolbar">
         <span>◈ {pineProgram?.name??runtimePine?.name}
-          {runtimePine&&<small> · Pine eksperimen {runtimePine.observations} bar</small>}
+          {runtimePine&&<small> · Pine eksperimen {runtimePine.observations} bar
+            {" · "}{runtimePine.drawings.labels.length} label
+            {" · "}{runtimePine.drawings.boxes.length} box
+            {" · "}{runtimePine.drawings.lines.length} garis
+            {" · "}{runtimePine.drawings.trades.length} transaksi</small>}
         </span>
         <button type="button" onClick={()=>setPineSettingsOpen(true)} title="Pengaturan indikator">
           ⚙ {t("Pengaturan","Settings")}
@@ -405,6 +409,7 @@ export default function Workspace(){
         timezone={chartTimezone} language={language}
         interval={series?.interval??timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
         pineSignals={currentRuntime?.signals}
+        pineDrawings={currentRuntime?.drawings}
         liveTickAgeMs={live.tickAgeAtReceiveMs}
         tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
         onTradePriceChange={(field,price)=>setTradeBox(v=>{
