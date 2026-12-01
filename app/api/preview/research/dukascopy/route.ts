@@ -49,7 +49,7 @@ export async function GET(req:Request){
     },200);
   }catch(error){
     const msg=error instanceof Error?error.message:"UNKNOWN_UPSTREAM_ERROR";
-    const safe=msg.replace(/https?:\\/\\/[^\\s]+/g,"[UPSTREAM_URL]").slice(0,240);
+    const safe=msg.split("https://").join("[UPSTREAM]").split("http://").join("[UPSTREAM]").slice(0,240);
     console.error("NTP_DUKASCOPY_HISTORY",error instanceof Error?error.name:"Unknown",safe);
     return json({status:"ERROR",error:"DUKASCOPY_HISTORY_UNAVAILABLE"},502);
   }
