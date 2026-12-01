@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizePineDrawings} from "../lib/indicators/pine-visuals.ts";
+import {normalizePineDrawings,normalizePinePlotshapeLabels} from "../lib/indicators/pine-visuals.ts";
 
 const times=Array.from({length:20},(_,i)=>1735689600+i*60);
 test("actual Pine box/line/label draws at its original bar_index and price",()=>{
@@ -51,4 +51,20 @@ test("Pine future bar_index target boxes remain valid for forward projected TP S
  assert.equal(d.boxes[0].fromIndex,last-2);
  assert.equal(d.boxes[0].toIndex,last+20);
  assert.equal(d.boxes[0].to,times[last]); // time proxy; renderer uses the exact future logical coordinate
+});
+
+test("Pine plotshape CHoCH and BOS are labels, not invented SELL entries",()=>{
+ const bars=times.map((time,i)=>({time,high:105+i,low:95+i}));
+ const source=[{
+  title:"CHoCH",location:"abovebar",color:"#3b82f6",style:"label_down",
+  values:[{time:times[5],value:1,text:"CHoCH"},{time:times[6],value:0,text:"CHoCH"}]
+ },{
+  title:"BOS",location:"belowbar",color:"#22c55e",
+  values:[{time:times[10],value:1,text:"BOS"}]
+ }];
+ const labels=normalizePinePlotshapeLabels(source,bars);
+ assert.equal(labels.length,2);
+ assert.deepEqual(labels.map(x=>x.text),["CHoCH","BOS"]);
+ assert.equal(labels[0].price,bars[5].high);
+ assert.equal(labels[1].price,bars[10].low);
 });
