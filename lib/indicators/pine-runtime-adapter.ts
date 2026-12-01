@@ -1,6 +1,6 @@
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
-import {normalizePineDrawings,type PineDrawings} from "./pine-visuals";
+import {normalizePineDrawings,type PineDrawings} from "./pine-visuals.ts";
 
 export type RuntimePinePlot={name:string;color:string;width:number;values:(number|null)[]};
 export type RuntimePineSignal={time:number;type:"BUY"|"SELL"|"CLOSE";reason:string};
