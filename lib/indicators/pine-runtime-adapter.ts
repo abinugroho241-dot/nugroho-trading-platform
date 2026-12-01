@@ -1,6 +1,6 @@
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
-import {normalizePineDrawings,type PineDrawings} from "./pine-visuals.ts";
+import {normalizePineDrawings,normalizePinePlotshapeLabels,type PineDrawings} from "./pine-visuals.ts";
 
 export type RuntimePinePlot={name:string;color:string;width:number;values:(number|null)[]};
 export type RuntimePineSignal={time:number;type:"BUY"|"SELL"|"CLOSE";reason:string};
@@ -48,7 +48,10 @@ export function runPineRuntime(
     return {name:p.title||"Pine "+(indexNum+1),color:normalizePineColor(p.color||""),
       width:Math.max(1,Math.min(4,Math.floor(p.linewidth??2))),values};
   });
-  const signals=(result.signals??[]).slice(0,1500).flatMap(s=>
+  // Third-party Pine may classify indicator plotshapes as SELL. These are annotations,
+  // not simulated broker orders. Only expose strategy-engine order signals.
+  const hasStrategy=Boolean(result.strategyMetrics)&&/(?:^|\n)\s*strategy\s*\(/m.test(source);
+  const signals=(hasStrategy?result.signals??[]:[]).slice(0,1500).flatMap(s=>
     Number.isFinite(s.timestamp)&&["BUY","SELL","CLOSE"].includes(s.type)?
       [{time:s.timestamp,type:s.type,reason:String(s.reason||"").slice(0,70)}]:[]);
   const raw=result.strategyMetrics;
@@ -63,6 +66,13 @@ export function runPineRuntime(
     lines:result.lines,
     closedTrades:result.strategyMetrics?.closedTrades
   },bars.map(b=>b.time));
+  const additionalLabels=normalizePinePlotshapeLabels(result.executionResult?.plotshapes,
+    bars.map(b=>({time:b.time,high:b.high,low:b.low})));
+  const existingLabels=new Set(drawings.labels.map(d=>d.at+"|"+d.text));
+  for(const label of additionalLabels){
+    const key=label.at+"|"+label.text;
+    if(!existingLabels.has(key)){drawings.labels.push(label);existingLabels.add(key)}
+  }
   return {
     name:result.strategyName||"Pine",
     plots,signals,strategyMetrics:metrics,observations:bars.length,drawings,
