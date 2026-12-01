@@ -122,3 +122,39 @@ export function normalizePineDrawings(
  }
  return {boxes,lines,labels,trades};
 }
+
+/** Plotshape annotations are visual events, not broker BUY/SELL orders. */
+export function normalizePinePlotshapeLabels(
+ rawShapes:unknown,
+ bars:{time:number;high:number;low:number}[]
+):PineDrawingLabel[]{
+ if(!Array.isArray(rawShapes)||bars.length===0)return [];
+ const byTime=new Map(bars.map((b,i)=>[b.time,{...b,index:i}]));
+ const output:PineDrawingLabel[]=[];
+ for(const shape of rawShapes.slice(0,100)){
+  if(!shape||typeof shape!=="object")continue;
+  const s=shape as Record<string,unknown>;
+  if(!Array.isArray(s.values))continue;
+  const location=String(s.location??"");
+  const above=location.toLowerCase().includes("above");
+  const below=location.toLowerCase().includes("below");
+  for(const value of s.values.slice(-1500)){
+   if(!value||typeof value!=="object")continue;
+   const v=value as Record<string,unknown>;
+   const n=num(v.value),time=num(v.time);
+   if(n===null||n===0||time===null)continue;
+   const bar=byTime.get(time>1e11?Math.floor(time/1000):time);
+   if(!bar)continue;
+   const text=cleanText(v.text??s.title,28).trim();
+   if(!text)continue;
+   const price=above?bar.high:below?bar.low:n>0?n:null;
+   if(!positive(price))continue;
+   if(output.some(x=>x.at===bar.time&&x.text===text))continue;
+   output.push({id:output.length+10000,at:bar.time,atIndex:bar.index,price:price!,
+     text,color:normalizeDrawingColor(s.color,"#334155"),textColor:"#ffffff",
+     style:cleanText(s.style,22)});
+   if(output.length>=240)return output;
+  }
+ }
+ return output;
+}
