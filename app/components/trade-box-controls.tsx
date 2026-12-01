@@ -33,6 +33,9 @@ export default function TradeBoxControls({box,lastClose,picking,onChange,onPick}
         </button>
         <span className="tradeDragCurrentPrice">ENTRY {box.entry.toLocaleString("id-ID",{maximumFractionDigits:5})}</span>
       </div>
+      {picking&&<p className="message" role="status">⌖ Klik harga yang diinginkan pada grafik untuk menetapkan {picking==="entry"?"ENTRY":picking==="takeProfit"?"TP":"SL"}.</p>}
+      <details className="dataDetails tradeBoxDetails">
+        <summary>Atur harga manual, TP/SL & rasio risiko</summary>
       <div className="settingsGrid">
         <label>Arah posisi
           <select value={box.side} onChange={e=>setSide(e.target.value as TradeSide)}>
@@ -50,13 +53,14 @@ export default function TradeBoxControls({box,lastClose,picking,onChange,onPick}
           </button>
         </label>)}
       </div>
-      {picking?<p className="message">Klik grafik pada harga untuk menentukan {picking==="takeProfit"?"Take Profit":picking==="stopLoss"?"Stop Loss":"Entry"}.</p>:null}
+
       {metrics?<div className="metrics">
         <div>Risk <strong>{metrics.riskPct.toFixed(2)}%</strong></div>
         <div>Reward <strong>{metrics.rewardPct.toFixed(2)}%</strong></div>
         <div>Risk : Reward <strong>1 : {metrics.ratio.toFixed(2)}</strong></div>
       </div>:<p className="message" role="alert">{error} — Koreksi harga untuk menampilkan kotak.</p>}
       <small>Seret pegangan ↕ langsung ke harga atau pilih harga dengan klik chart. Entry memindahkan TP/SL dengan jarak risiko tetap; TP dan SL bisa disesuaikan masing-masing. Alat simulasi, tidak membuka order.</small>
+      </details>
     </>}
   </div>;
 }
