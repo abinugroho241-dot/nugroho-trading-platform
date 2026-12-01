@@ -133,3 +133,14 @@ footer{padding:15px 2px;font-size:10px}
   .navTabs{overflow-x:auto;flex-wrap:nowrap}
   .navTabs button{white-space:nowrap}
 }
+
+/* Candle close countdown beside the live price on the right scale */
+.chartLivePricePill{position:absolute;right:1px;z-index:15;transform:translateY(-42%);
+  display:flex;flex-direction:column;min-width:81px;padding:3px 5px;align-items:center;
+  border-radius:4px 0 0 4px;line-height:1.05;pointer-events:none;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 9px rgba(0,0,0,.24);color:#fff}
+.chartLivePricePill.up{background:#0e9e7b}.chartLivePricePill.down{background:#ef4055}
+.chartLivePricePill strong{font-size:12px;font-weight:750;white-space:nowrap}
+.chartLivePricePill span{font-size:11px;font-weight:650;letter-spacing:.02em;margin-top:3px}
+.chartFullscreen .chartLivePricePill{right:2px}
