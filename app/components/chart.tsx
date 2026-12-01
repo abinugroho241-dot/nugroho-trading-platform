@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent as ReactPointerEvent} from "react";
 import {createChart,createSeriesMarkers,CandlestickSeries,LineSeries,BarSeries,AreaSeries,HistogramSeries,
   ColorType,type Time,type UTCTimestamp,type IChartApi} from "lightweight-charts";
 import type {Candle} from "../../lib/market/types";
@@ -23,13 +23,13 @@ type ChartProps={
   tradeBox?:TradeBox|null;onPickPrice?:(price:number)=>void;pickPriceEnabled?:boolean;
   onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
   timezone?:ChartTimezone;language?:InterfaceLanguage;
-  interval?:Interval;liveTickTime?:string;liveStatus?:string;
+  interval?:Interval;liveTickTime?:string;liveStatus?:string;liveTickAgeMs?:number;
   pineSignals?:RuntimePineSignal[];
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
   tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id",
-  interval="1min",liveTickTime,liveStatus,pineSignals=EMPTY_PINE_SIGNALS
+  interval="1min",liveTickTime,liveStatus,liveTickAgeMs,pineSignals=EMPTY_PINE_SIGNALS
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
@@ -198,7 +198,7 @@ export default function Chart({
    const y=toYRef.current(live.close);
    if(y!==null)setPriceY(container.current.offsetTop+y);
  },[tickStatus,live,nowMs,oscillator]);
- const startDrag=(field:"entry"|"takeProfit"|"stopLoss",event:React.PointerEvent<HTMLDivElement>)=>{
+ const startDrag=(field:"entry"|"takeProfit"|"stopLoss",event:ReactPointerEvent<HTMLDivElement>)=>{
    event.preventDefault();event.stopPropagation();
    if(enabledRef.current)return;
    draggingRef.current=field;
@@ -216,7 +216,7 @@ export default function Chart({
      onPointerDown={e=>startDrag("takeProfit",e)}
      onKeyDown={e=>{
        if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
-       changeRef.current?.("takeProfit",tradeBox.takeProfit+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?.1:.01))
+       changeRef.current?.("takeProfit",tradeBox.takeProfit+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?0.1:0.01))
      }}><span className="tradeDragLabel">↕ TP {fmt(tradeBox.takeProfit)}</span></div>
    <div className="tradeLine entry" role="slider" tabIndex={0}
      aria-label="Geser Entry" aria-valuenow={tradeBox.entry}
@@ -224,7 +224,7 @@ export default function Chart({
      onPointerDown={e=>startDrag("entry",e)}
      onKeyDown={e=>{
        if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
-       changeRef.current?.("entry",tradeBox.entry+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?.1:.01))
+       changeRef.current?.("entry",tradeBox.entry+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?0.1:0.01))
      }}><span className="tradeDragLabel">↕ ENTRY {fmt(tradeBox.entry)} · R:R 1:{box.rr.toFixed(2)}</span></div>
    <div className="tradeLine stop" role="slider" tabIndex={0}
      aria-label="Geser Stop Loss" aria-valuenow={tradeBox.stopLoss}
@@ -232,7 +232,7 @@ export default function Chart({
      onPointerDown={e=>startDrag("stopLoss",e)}
      onKeyDown={e=>{
        if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
-       changeRef.current?.("stopLoss",tradeBox.stopLoss+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?.1:.01))
+       changeRef.current?.("stopLoss",tradeBox.stopLoss+(e.key==="ArrowUp"?1:-1)*(e.shiftKey?0.1:0.01))
      }}><span className="tradeDragLabel">↕ SL {fmt(tradeBox.stopLoss)}</span></div>
   </>:null;
  return <div ref={frame} className={"chartFrame"+(pickPriceEnabled?" picking":"")+(fullscreen?" chartFullscreen":"")}>
@@ -257,6 +257,10 @@ export default function Chart({
        style={{top:Math.max(50,priceY)}} title={
          language==="id"?"Harga indikatif · sisa waktu candle":"Indicative price · candle time left"}>
        <strong>{live.close.toLocaleString(language==="id"?"id-ID":"en-US",{minimumFractionDigits:2,maximumFractionDigits:5})}</strong>
+       {typeof liveTickAgeMs==="number"&&liveTickAgeMs>=1000&&
+         <span className="chartTickAge" title={language==="id"?"Usia timestamp saat tick diterima; dapat dipengaruhi jam komputer":"Timestamp age on receipt; device clock affects value"}>
+           {language==="id"?"Tick ":"Quote "}{(liveTickAgeMs/1000).toFixed(1)}s
+         </span>}
        <span>{countdown.status==="ACTIVE"||countdown.status==="EXPIRED"
          ?countdown.text:language==="id"?"TERTUNDA":"STALE"}</span>
      </div>}
