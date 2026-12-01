@@ -62,10 +62,10 @@ export default function Chart({
     grid:{vertLines:{color:grid},horzLines:{color:grid}},
     crosshair:{mode:0},rightPriceScale:{borderColor:grid},
     localization:{locale:language==="id"?"id-ID":"en-US",
-      timeFormatter:(t)=>formatChartTimestamp(t,timezone,language,"full")},
+      timeFormatter:(t:Time)=>formatChartTimestamp(t,timezone,language,"full")},
     timeScale:{borderColor:grid,timeVisible:candles.some(c=>c.date.includes("T")),
       secondsVisible:false,barSpacing:8,
-      tickMarkFormatter:(t,kind)=>formatChartTimestamp(t,timezone,language,kind<=2?"date":"time")}
+      tickMarkFormatter:(t:Time,kind:number)=>formatChartTimestamp(t,timezone,language,kind<=2?"date":"time")}
   });
   chartRef.current=chart;
   let toY:((price:number)=>number|null)|null=null;
