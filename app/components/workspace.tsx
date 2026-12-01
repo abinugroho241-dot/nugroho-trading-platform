@@ -2,6 +2,10 @@
 import {useState,useMemo,useEffect,useRef} from "react";
 import Chart,{type Trace} from "./chart";
 import PineEditor from "./pine-editor";
+import PineSettingsDialog,{type PineStyle,type PineSettingsValue} from "./pine-settings-dialog";
+import {compilePineSubset,DEFAULT_PINE} from "../../lib/indicators/pine-subset";
+import {executePineWorker} from "../../lib/indicators/pine-worker-client";
+import type {RuntimePineResult} from "../../lib/indicators/pine-runtime-adapter";
 import TradeBoxControls from "./trade-box-controls";
 import {runPineSubset,type PineProgram} from "../../lib/indicators/pine-subset";
 import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
@@ -39,6 +43,13 @@ export default function Workspace(){
   const [indicatorColors,setIndicatorColors]=useState<Partial<Record<IndicatorId,string>>>({SMA:"#fbbf24",EMA:"#38bdf8",RSI:"#a78bfa"});
   const [pineProgram,setPineProgram]=useState<PineProgram|null>(null);
   const [pineOverrides,setPineOverrides]=useState<Record<string,number>>({});
+  const [pineSource,setPineSource]=useState(DEFAULT_PINE);
+  const [pineInputValues,setPineInputValues]=useState<Record<string,number|string|boolean>>({});
+  const [pineStyleOverrides,setPineStyleOverrides]=useState<Record<string,PineStyle>>({});
+  const [runtimePine,setRuntimePine]=useState<RuntimePineResult|null>(null);
+  const [runtimeWindowKey,setRuntimeWindowKey]=useState("");
+  const [pineSettingsOpen,setPineSettingsOpen]=useState(false);
+  const [pineRunning,setPineRunning]=useState(false),[pineMessage,setPineMessage]=useState("");
   const [savedTradeBoxes,setSavedTradeBoxes]=useState<Record<string,TradeBox>>({});
   const tradeBoxKey=series?series.asset+":"+series.symbol.toUpperCase()+":"+
     (series.provider==="biquote"?"live":"research"):null;
@@ -135,6 +146,13 @@ export default function Workspace(){
   const activeMarketMode=isBiquoteLive?"LIVE · BIQUOTE":isHistoricalSource?"HISTORI · TIDAK LIVE":"BELUM DIMUAT";
   const liveStatusLabel=isHistoricalSource?"TIDAK BERLAKU UNTUK HISTORI":live.state;
   const outputs=useMemo(()=>selected.map(id=>indicator(id,candles,indicatorPeriods[id]??period)),[selected,candles,period,indicatorPeriods]);
+  const pineWindowKey=candles.length?candles[0].date+":"+candles.at(-1)!.date+":"+candles.length:"";
+  const currentRuntime=runtimeWindowKey===pineWindowKey?runtimePine:null;
+  const extendedPineLines=useMemo<Trace[]>(()=>currentRuntime?.plots.filter(p=>
+    pineStyleOverrides[p.name]?.visible!==false).map(p=>({
+      name:p.name,values:p.values,color:pineStyleOverrides[p.name]?.color??p.color,
+      width:pineStyleOverrides[p.name]?.width??p.width
+    }))??[],[currentRuntime,pineStyleOverrides]);
   const pineLines=useMemo(()=>{
     if(!pineProgram||!candles.length)return [];
     try{return runPineSubset(pineProgram,candles,pineOverrides)}catch{return []}
@@ -142,9 +160,36 @@ export default function Workspace(){
   const overlay=useMemo<Trace[]>(()=>[
     ...outputs.filter(o=>o.overlay).flatMap(o=>Object.entries(o.lines).map(([name,values])=>({name:o.id+" "+name,values,color:indicatorColors[o.id]}))),
     ...(customTrace?[customTrace]:[]),
-    ...(pineProgram?.overlay?pineLines:[])
-  ],[outputs,customTrace,pineProgram,pineLines,indicatorColors]);
+    ...(pineProgram?.overlay?pineLines.filter(p=>pineStyleOverrides[p.name]?.visible!==false)
+      .map(p=>({...p,color:pineStyleOverrides[p.name]?.color??p.color,
+        width:pineStyleOverrides[p.name]?.width??p.width})):[]),
+    ...(/\boverlay\s*=\s*true\b/.test(pineSource)?extendedPineLines:[])
+  ],[outputs,customTrace,pineProgram,pineLines,indicatorColors,pineSource,extendedPineLines,pineStyleOverrides]);
   const oscillators=useMemo(()=>outputs.filter(o=>!o.overlay),[outputs]);
+  async function applyPineSettings(value:PineSettingsValue){
+    setPineSettingsOpen(false);setPineSource(value.source);
+    setPineInputValues(value.inputs);setPineStyleOverrides(value.styles);
+    setPineMessage("");
+    if(!candles.length)return;
+    if(pineProgram&&!runtimePine){
+      try{
+        const compiled=compilePineSubset(value.source);
+        const numbers=Object.fromEntries(Object.entries(value.inputs)
+          .filter(([,val])=>typeof val==="number")) as Record<string,number>;
+        runPineSubset(compiled,candles,numbers);
+        setPineProgram(compiled);setPineOverrides(numbers);
+        setPineMessage("Pengaturan Pine diperbarui.");return;
+      }catch{/* fallback to validated independent runtime */}
+    }
+    setPineRunning(true);
+    try{
+      const result=await executePineWorker(value.source,candles,value.inputs);
+      setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);
+      setPineProgram(null);
+      setPineMessage("Pine dijalankan dalam mode eksperimental. Uji kesesuaian hasil sebelum trading.");
+    }catch(e){setPineMessage("Pine error: "+(e instanceof Error?e.message:"Tidak kompatibel"))}
+    finally{setPineRunning(false)}
+  }
   const last=allCandles.at(-1),displayLast=liveEnabled?live.candle??last:last;
   function useClickedTradePrice(price:number){
     if(!pickTradePrice||!tradeBox)return;
@@ -335,6 +380,17 @@ export default function Workspace(){
       <div className="controls"><label>{t("Grafik","Chart")}<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="candles">Candlestick</option><option value="line">Line</option><option value="bar">Bar</option><option value="area">Area</option></select></label><label className="inline"><input type="checkbox" checked={volume} onChange={e=>setVolume(e.target.checked)}/> {t("Volume","Volume")}</label><button onClick={()=>setTab("Indicators")}>{t("Indikator","Indicators")} ({selected.length})</button><button type="button" onClick={()=>setTab("Pine Editor")}>Pine Editor{pineProgram?" ✓":""}</button></div>
       <TradeBoxControls box={tradeBox} lastClose={displayLast?.close??null} picking={pickTradePrice}
         onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/>
+      {(pineProgram||runtimePine)&&<div className="pineActiveToolbar">
+        <span>◈ {pineProgram?.name??runtimePine?.name}
+          {runtimePine&&<small> · Pine eksperimen {runtimePine.observations} bar</small>}
+        </span>
+        <button type="button" onClick={()=>setPineSettingsOpen(true)} title="Pengaturan indikator">
+          ⚙ {t("Pengaturan","Settings")}
+        </button>
+        <button type="button" onClick={()=>{setPineProgram(null);setRuntimePine(null);
+          setRuntimeWindowKey("");setPineMessage("");}} title="Hapus indikator">✕</button>
+      </div>}
+      {pineMessage&&<p className="message">{pineMessage}</p>}
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
         timezone={chartTimezone} language={language}
@@ -363,6 +419,11 @@ export default function Workspace(){
         <label>Ke tanggal<input type="date" value={chartJumpDate} min={allCandles[0]?.date.slice(0,10)} max={allCandles.at(-1)?.date.slice(0,10)} onChange={e=>jumpToChartDate(e.target.value)}/></label><span>Jendela {chartStart+1}–{chartEnd} dari {allCandles.length.toLocaleString("id-ID")} · {candles[0]?.date.slice(0,16)} s.d. {candles.at(-1)?.date.slice(0,16)}</span>
       </div>}
       <small className="subtleDataNote">{t("Geser grafik atau gunakan +/− untuk zoom. Backtest memakai semua candle yang dipilih.","Pan chart or use +/− to zoom. Backtests use all selected candles.")}</small>
+      {currentRuntime&&!/\boverlay\s*=\s*true\b/.test(pineSource)&&
+        extendedPineLines.length>0&&<div><h3>{currentRuntime.name}</h3>
+          <Chart candles={candles} traces={extendedPineLines} oscillator dark={dark}
+            timezone={chartTimezone} language={language}/>
+        </div>}
       {oscillators.map(o=><div key={o.id}><h3>{o.id}</h3><Chart candles={candles} traces={Object.entries(o.lines).map(([name,values])=>({name,values,color:indicatorColors[o.id]}))} oscillator dark={dark} timezone={chartTimezone} language={language}/></div>)}
       {pineProgram&&!pineProgram.overlay&&pineLines.length>0&&<div><h3>Pine: {pineProgram.name}</h3><Chart candles={candles} traces={pineLines} oscillator dark={dark} timezone={chartTimezone} language={language}/></div>}
       <small className="attributionNote">TradingView Lightweight Charts™</small></>}
@@ -401,7 +462,17 @@ export default function Workspace(){
                     "Volume indicators require volume data. MACD, Ichimoku, and SAR use fixed internal defaults.")}</small>
       </>}
       {tab==="Pine Editor"&&<><PineEditor candles={candles} program={pineProgram} overrides={pineOverrides}
-        onApply={program=>{setPineProgram(program);setPineOverrides(Object.fromEntries(program.inputs.map(i=>[i.key,i.value])))}}
+        onSourceApplied={(source,inputs)=>{setPineSource(source);setPineInputValues(inputs)}}
+        onRuntimeApply={(source,result,inputs)=>{
+          setPineSource(source);setPineInputValues(inputs);
+          setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);setPineProgram(null);
+          setPineStyleOverrides({});
+        }}
+        onRuntimeClear={()=>{setRuntimePine(null);setRuntimeWindowKey("")}}
+        onApply={program=>{
+          setPineProgram(program);setRuntimePine(null);setRuntimeWindowKey("");
+          setPineOverrides(Object.fromEntries(program.inputs.map(i=>[i.key,i.value])))
+        }}
         onReset={()=>{setPineProgram(null);setPineOverrides({})}}
         onInputChange={(key,value)=>setPineOverrides(prev=>({...prev,[key]:value}))}
         onPlotStyleChange={(index,style)=>setPineProgram(current=>current?{
@@ -537,6 +608,13 @@ export default function Workspace(){
       </>}
       {tab==="Optimization"&&<><h1>Optimization Lab</h1><p>Empat kandidat SMA; pemilihan hanya berdasarkan data training 70%, lalu evaluasi pada holdout 30% yang tidak digunakan untuk seleksi. Walk-forward menggunakan jendela train/test kronologis yang menyesuaikan ukuran dataset.</p><div className="controls"><button className="primary" disabled={!series||series.interval!=="1d"} onClick={optimize}>Jalankan holdout</button><button disabled={!series||series.interval!=="1d"} onClick={runWalk}>Walk-forward</button></div><p className="message">{strategyMessage}</p>{optim&&<><p>Split {optim.splitDate} · Train {optim.trainObservations} · Holdout {optim.testObservations}</p><h3>Candidate {optim.candidate.fast}/{optim.candidate.slow}</h3>{summary(optim.candidate)}<h3>Baseline {optim.baseline.fast}/{optim.baseline.slow}</h3>{summary(optim.baseline)}<p>APPROVAL REQUIRED — hasil tidak diterapkan otomatis. Kinerja historis bukan jaminan masa depan.</p></>}{walk&&<><h3>Walk-forward: {walk.folds.length} folds</h3><div className="metrics"><div>Candidate mean <strong>{fmt(walk.candidateMeanPct)}%</strong></div><div>Baseline mean <strong>{fmt(walk.baselineMeanPct)}%</strong></div></div><div className="tableWrap"><table><thead><tr><th>Train</th><th>Test</th><th>Parameters</th><th>Candidate</th><th>Baseline</th></tr></thead><tbody>{walk.folds.map((v,i)=><tr key={i}><td>{v.trainingStart} – {v.trainingEnd}</td><td>{v.testStart} – {v.testEnd}</td><td>{v.fast}/{v.slow}</td><td>{fmt(v.candidateReturnPct)}%</td><td>{fmt(v.baselineReturnPct)}%</td></tr>)}</tbody></table></div><p>{walk.limitation} • APPROVAL REQUIRED</p></>}</>}
       {tab==="Alerts"&&<><h1>Alerts Center</h1><p>Evaluasi berdasarkan candle terakhir yang sudah dimuat, bukan monitoring real-time atau notifikasi terjadwal.</p><div className="controls"><label>Condition<select value={alertType} onChange={e=>setAlertType(e.target.value as "above"|"below")}><option value="above">Close above</option><option value="below">Close below</option></select></label><label>Price<input type="number" min="0" step="any" value={alertPrice} onChange={e=>setAlertPrice(e.target.value)}/></label><button className="primary" disabled={!last} onClick={()=>{const p=Number(alertPrice);if(!last||!Number.isFinite(p)||p<=0){setAlertReport("Invalid threshold");return}const hit=alertType==="above"?last.close>p:last.close<p;setAlertReport((hit?"TRIGGERED":"NOT TRIGGERED")+" • "+last.date+" • "+series?.symbol)}}>Check condition</button></div><p>{alertReport}</p></>}{tab==="Research Reports"&&<><h1>Research Reports</h1><p>Ekspor hasil yang benar-benar dihitung beserta tanggal, sumber, biaya dan status persetujuan. Tidak ada pengiriman data eksternal.</p><button className="primary" disabled={!series||(!result&&!advanced&&!optim&&!walk)} onClick={exportReport}>Download JSON report</button></>}{tab==="System Settings"&&<><h1>System Settings</h1><div className="cards"><article>Preview authentication<p>Vercel Authentication</p></article><article>Market provider<p>{series?"CONNECTED (last request)":"NOT CONNECTED"}</p></article><article>Cloud database<p>NOT CONNECTED — schema prepared</p></article><article>Direct OpenAI API<p>NOT CONNECTED</p></article><article>ChatGPT research connector<p>Read-only research endpoints prepared and tested</p></article><article>Live trading<p>DISABLED</p></article></div><small>Production release requires independent owner authentication, provider credentials and approval.</small></>}{tab==="Version History"&&<><h1>Version History</h1><p>Versi formula tidak ditimpa. Penyimpanan lokal untuk Preview, belum database cloud.</p>{versions.map((v,i)=><article key={v.id}><strong>{v.name} · v{i+1}</strong><p>{new Date(v.created).toLocaleString("id-ID")}</p><button onClick={()=>{setFormula(v.formula);setCustomName(v.name);setTab("Custom Lab")}}>Buka versi</button></article>)}{!versions.length&&<p>Belum ada versi tersimpan.</p>}</>}
-    </section></div><footer>NTP 3.0 · {t("Hanya riset dan simulasi. Tidak mengeksekusi transaksi.","Research and simulation only. No live orders.")}</footer>
+    </section></div>
+    {pineSettingsOpen&&<PineSettingsDialog source={pineSource}
+      initialInputs={pineInputValues} initialStyles={pineStyleOverrides}
+      plots={runtimePine?runtimePine.plots.map(p=>({name:p.name,color:p.color,width:p.width})):
+        pineProgram?pineProgram.plots.map(p=>({name:p.title,color:p.color,width:p.width})):[]}
+      onClose={()=>setPineSettingsOpen(false)} onApply={value=>void applyPineSettings(value)}
+      isRunning={pineRunning}/>}
+    <footer>NTP 3.0 · {t("Hanya riset dan simulasi. Tidak mengeksekusi transaksi.","Research and simulation only. No live orders.")}</footer>
   </main>
 }
