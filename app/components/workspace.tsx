@@ -4,7 +4,7 @@ import Chart,{type Trace} from "./chart";
 import PineEditor from "./pine-editor";
 import TradeBoxControls from "./trade-box-controls";
 import {runPineSubset,type PineProgram} from "../../lib/indicators/pine-subset";
-import type {TradeBox} from "../../lib/chart/trade-box";
+import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
 import {indicator,registry,type IndicatorId} from "../../lib/indicators/engine";
 import {evaluateFormula} from "../../lib/indicators/formula";
 import {diagnoseFormula} from "../../lib/indicators/diagnostics";
@@ -33,7 +33,20 @@ export default function Workspace(){
   const [indicatorColors,setIndicatorColors]=useState<Partial<Record<IndicatorId,string>>>({SMA:"#fbbf24",EMA:"#38bdf8",RSI:"#a78bfa"});
   const [pineProgram,setPineProgram]=useState<PineProgram|null>(null);
   const [pineOverrides,setPineOverrides]=useState<Record<string,number>>({});
-  const [tradeBox,setTradeBox]=useState<TradeBox|null>(null);
+  const [savedTradeBoxes,setSavedTradeBoxes]=useState<Record<string,TradeBox>>({});
+  const tradeBoxKey=series?series.asset+":"+series.symbol.toUpperCase()+":"+
+    (series.provider==="biquote"?"live":"research"):null;
+  const tradeBox=tradeBoxKey?savedTradeBoxes[tradeBoxKey]??null:null;
+  function setTradeBox(next:TradeBox|null|((old:TradeBox|null)=>TradeBox|null)){
+    if(!tradeBoxKey)return;
+    setSavedTradeBoxes(old=>{
+      const proposed=typeof next==="function"?next(old[tradeBoxKey]??null):next;
+      const updated={...old};
+      if(proposed)updated[tradeBoxKey]=proposed;
+      else delete updated[tradeBoxKey];
+      return updated;
+    });
+  }
   const [pickTradePrice,setPickTradePrice]=useState<"entry"|"takeProfit"|"stopLoss"|null>(null);
   const [watch,setWatch]=useState<string[]>(["stock:IBM","forex:EUR/USD","commodity:XAU/USD","stock:BBCA.JK"]),[versions,setVersions]=useState<Saved[]>([]),[ready,setReady]=useState(false);
   const [formula,setFormula]=useState(defaultFormula),[customName,setCustomName]=useState("Custom EMA"),[customTrace,setCustomTrace]=useState<Trace|null>(null),[labMessage,setLabMessage]=useState("");
@@ -44,16 +57,30 @@ export default function Workspace(){
   useEffect(()=>{try{
     const w=localStorage.getItem("ntp-watch-v1"),v=localStorage.getItem("ntp-formulas-v1");
     const ps=localStorage.getItem("ntp-indicator-periods-v1"),cs=localStorage.getItem("ntp-indicator-colors-v1");
+    const storedDrawings=localStorage.getItem("ntp-tradeboxes-v1");
     if(w)setWatch(JSON.parse(w));if(v)setVersions(JSON.parse(v));
     if(ps){const parsed=JSON.parse(ps);if(parsed&&typeof parsed==="object")setIndicatorPeriods(parsed)}
     if(cs){const parsed=JSON.parse(cs);if(parsed&&typeof parsed==="object")setIndicatorColors(parsed)}
+    if(storedDrawings){
+      const parsed=JSON.parse(storedDrawings);
+      if(parsed&&typeof parsed==="object"&&!Array.isArray(parsed)){
+        const valid:Record<string,TradeBox>={};
+        for(const [key,val] of Object.entries(parsed).slice(0,30)){
+          if(!key||key.length>150||!val||typeof val!=="object")continue;
+          const b=val as TradeBox;
+          try{validateTradeBox(b);if(b.enabled===true)valid[key]=b}catch{}
+        }
+        setSavedTradeBoxes(valid);
+      }
+    }
   }catch{}setReady(true)},[]);
   useEffect(()=>{if(ready){try{
     localStorage.setItem("ntp-watch-v1",JSON.stringify(watch));
     localStorage.setItem("ntp-formulas-v1",JSON.stringify(versions));
     localStorage.setItem("ntp-indicator-periods-v1",JSON.stringify(indicatorPeriods));
     localStorage.setItem("ntp-indicator-colors-v1",JSON.stringify(indicatorColors));
-  }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,ready]);
+    localStorage.setItem("ntp-tradeboxes-v1",JSON.stringify(savedTradeBoxes));
+  }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,savedTradeBoxes,ready]);
   const allCandles=useMemo(()=>series?.candles??[],[series]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
   useEffect(()=>{setViewOffset(0);setChartJumpDate("")},[series]);
