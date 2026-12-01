@@ -16,7 +16,10 @@ import type {HistoricalSeries,AssetClass,Interval,Candle} from "../../lib/market
 import {useLiveMarket} from "./use-live-market";
 import {auditHistory} from "../../lib/market/history-audit";
 import {readResearchDay,writeResearchDay} from "../../lib/market/research-cache";
-import { intervals,exchanges,fxWatch,stockWatch } from "../../lib/market/catalog";
+import {intervals,exchanges} from "../../lib/market/catalog";
+import {chartTimezones,formatChartTimestamp,type ChartTimezone,type InterfaceLanguage} from "../../lib/chart/time";
+import {labelForTab,mainTabs,secondaryTabs} from "../../lib/ui/i18n";
+import {indicatorRules} from "../../lib/strategy/indicator-signals";
 const labels:Record<Interval,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","45min":"M45","1h":"H1","2h":"H2","4h":"H4","8h":"H8","1d":"D1","1w":"W1","1mo":"MN1"};
 const defaultFormula='{"op":"ema","period":10,"source":{"field":"close"}}';
 const tabs=["Market & Chart","Indicators","Pine Editor","Custom Lab","Backtesting","Optimization","Alerts","Research Reports","Version History","System Settings"] as const;
@@ -24,6 +27,9 @@ type Saved={id:string;name:string;formula:string;created:string};
 const fmt=(x:number|null|undefined,d=2)=>x===null||x===undefined?"—":Number(x).toLocaleString("id-ID",{maximumFractionDigits:d,minimumFractionDigits:d});
 export default function Workspace(){
   const [tab,setTab]=useState<typeof tabs[number]>("Market & Chart"),[dark,setDark]=useState(true);
+  const [language,setLanguage]=useState<InterfaceLanguage>("id");
+  const [chartTimezone,setChartTimezone]=useState<ChartTimezone>("Asia/Jakarta");
+  const t=(id:string,en:string)=>language==="id"?id:en;
   const [asset,setAsset]=useState<AssetClass>("commodity"),[symbol,setSymbol]=useState("XAU/USD"),[timeframe,setTimeframe]=useState<Interval>("1min"),[exchange,setExchange]=useState(""),[provider,setProvider]=useState(""),[series,setSeries]=useState<HistoricalSeries|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("Data belum dimuat. Pilih simbol dan klik Muat data.");
   const [liveEnabled,setLiveEnabled]=useState(true),[startDate,setStartDate]=useState(""),[endDate,setEndDate]=useState(""),[researchBusy,setResearchBusy]=useState(false);
   const [historyYear,setHistoryYear]=useState(2025),[historyLoading,setHistoryLoading]=useState(false),[historyProgress,setHistoryProgress]=useState("");
@@ -48,17 +54,26 @@ export default function Workspace(){
     });
   }
   const [pickTradePrice,setPickTradePrice]=useState<"entry"|"takeProfit"|"stopLoss"|null>(null);
-  const [watch,setWatch]=useState<string[]>(["stock:IBM","forex:EUR/USD","commodity:XAU/USD","stock:BBCA.JK"]),[versions,setVersions]=useState<Saved[]>([]),[ready,setReady]=useState(false);
+  const [watch,setWatch]=useState<string[]>([]),[versions,setVersions]=useState<Saved[]>([]),[ready,setReady]=useState(false);
   const [formula,setFormula]=useState(defaultFormula),[customName,setCustomName]=useState("Custom EMA"),[customTrace,setCustomTrace]=useState<Trace|null>(null),[labMessage,setLabMessage]=useState("");
   const [fast,setFast]=useState(5),[slow,setSlow]=useState(10),[fee,setFee]=useState(10),[slippage,setSlippage]=useState(5),[result,setResult]=useState<Result|null>(null),[optim,setOptim]=useState<ReturnType<typeof evaluateCandidates>|null>(null),[strategyMessage,setStrategyMessage]=useState("");
   const [walk,setWalk]=useState<ReturnType<typeof walkForward>|null>(null),[diagnosis,setDiagnosis]=useState<ReturnType<typeof diagnoseFormula>|null>(null);
   const [advanced,setAdvanced]=useState<ReturnType<typeof runAdvanced>|null>(null),[direction,setDirection]=useState<StrategyConfig["direction"]>("LONG"),[rule,setRule]=useState<StrategyConfig["rule"]>("SMA_CROSS"),[allocation,setAllocation]=useState(50),[stop,setStop]=useState(2),[target,setTarget]=useState(4),[spread,setSpread]=useState(2);
   const [alertPrice,setAlertPrice]=useState(""),[alertType,setAlertType]=useState<"above"|"below">("above"),[alertReport,setAlertReport]=useState("");
   useEffect(()=>{try{
-    const w=localStorage.getItem("ntp-watch-v1"),v=localStorage.getItem("ntp-formulas-v1");
+    const w=localStorage.getItem("ntp-starred-v2"),v=localStorage.getItem("ntp-formulas-v1");
+    const savedLanguage=localStorage.getItem("ntp-ui-lang-v1");
+    const savedZone=localStorage.getItem("ntp-chart-tz-v1");
+    if(savedLanguage==="id"||savedLanguage==="en")setLanguage(savedLanguage);
+    if(chartTimezones.some(zone=>zone.id===savedZone))setChartTimezone(savedZone as ChartTimezone);
     const ps=localStorage.getItem("ntp-indicator-periods-v1"),cs=localStorage.getItem("ntp-indicator-colors-v1");
     const storedDrawings=localStorage.getItem("ntp-tradeboxes-v1");
-    if(w)setWatch(JSON.parse(w));if(v)setVersions(JSON.parse(v));
+    if(w){
+      const parsed=JSON.parse(w);
+      if(Array.isArray(parsed))setWatch(parsed.filter((entry:unknown)=>
+        typeof entry==="string"&&/^(stock|forex|commodity):[^:]+(?::[^:]+)?$/.test(entry)).slice(0,100));
+    }
+    if(v)setVersions(JSON.parse(v));
     if(ps){const parsed=JSON.parse(ps);if(parsed&&typeof parsed==="object")setIndicatorPeriods(parsed)}
     if(cs){const parsed=JSON.parse(cs);if(parsed&&typeof parsed==="object")setIndicatorColors(parsed)}
     if(storedDrawings){
@@ -75,12 +90,29 @@ export default function Workspace(){
     }
   }catch{}setReady(true)},[]);
   useEffect(()=>{if(ready){try{
-    localStorage.setItem("ntp-watch-v1",JSON.stringify(watch));
+    localStorage.setItem("ntp-starred-v2",JSON.stringify(watch));
+    localStorage.setItem("ntp-ui-lang-v1",language);
+    localStorage.setItem("ntp-chart-tz-v1",chartTimezone);
     localStorage.setItem("ntp-formulas-v1",JSON.stringify(versions));
     localStorage.setItem("ntp-indicator-periods-v1",JSON.stringify(indicatorPeriods));
     localStorage.setItem("ntp-indicator-colors-v1",JSON.stringify(indicatorColors));
     localStorage.setItem("ntp-tradeboxes-v1",JSON.stringify(savedTradeBoxes));
-  }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,savedTradeBoxes,ready]);
+  }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,savedTradeBoxes,language,chartTimezone,ready]);
+  const starKey=asset+":"+symbol.trim().toUpperCase()+
+    (asset==="stock"&&exchange?":"+exchange:"");
+  const starred=watch.includes(starKey);
+  function toggleWatchlist(){
+    if(!symbol.trim()||symbol.length>60)return;
+    setWatch(old=>old.includes(starKey)?old.filter(x=>x!==starKey):[...old,starKey].slice(-100));
+  }
+  function pickStarred(key:string){
+    const [itemAsset,itemSymbol,itemExchange]=key.split(":");
+    if(!itemSymbol||!["stock","forex","commodity"].includes(itemAsset))return;
+    const nextAsset=itemAsset as AssetClass;
+    setAsset(nextAsset);setSymbol(itemSymbol);setExchange(itemExchange??"");setProvider("");
+    setTab("Market & Chart");
+    void loadData(undefined,{asset:nextAsset,symbol:itemSymbol,interval:timeframe,provider:"",exchange:itemExchange??""});
+  }
   const allCandles=useMemo(()=>series?.candles??[],[series]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
   useEffect(()=>{setViewOffset(0);setChartJumpDate("")},[series]);
@@ -121,7 +153,7 @@ export default function Workspace(){
   }
   const researchFrom=researchCandles[0]?.date,researchTo=researchCandles.at(-1)?.date;
   function equityChart(equity:{date:string;value:number}[]){const step=Math.max(1,Math.ceil(equity.length/2000));const indices=Array.from({length:Math.ceil(equity.length/step)},(_,i)=>i*step);if(indices.at(-1)!==equity.length-1)indices.push(equity.length-1);return {candles:indices.map(i=>researchCandles[i]).filter(Boolean),traces:[{name:"Equity",values:indices.map(i=>equity[i]?.value??null)}]}}
-  async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string}){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);setStartDate("");setEndDate("");setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&exchange?{exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");setSeries(j.data);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange("");setProvider(override.provider);setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
+  async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string;exchange?:string}){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);setStartDate("");setEndDate("");setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&(requested.exchange??exchange)?{exchange:requested.exchange??exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");setSeries(j.data);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange("");setProvider(override.provider);setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
   async function importHistory(fileList:FileList|null){
     if(!fileList?.length||busy||researchBusy)return;
     const files=Array.from(fileList);
@@ -213,12 +245,58 @@ export default function Workspace(){
   function applyFormula(save=false){setLabMessage("");try{const values=evaluateFormula(JSON.parse(formula),candles);if(candles.length===0)throw Error("Muat data asli terlebih dahulu.");setCustomTrace({name:customName,values});setDiagnosis(diagnoseFormula(JSON.parse(formula),candles));if(save)setVersions(v=>[...v,{id:crypto.randomUUID(),name:customName,formula,created:new Date().toISOString()}]);setLabMessage(save?"Formula tervalidasi dan versi baru tersimpan di perangkat.":"Formula dihitung; buka Market & Chart untuk melihat hasil.")}catch(e){setLabMessage(e instanceof Error?e.message:"Invalid formula")}}
   const summary=(r:Result)=><div className="metrics"><div>Return <strong>{fmt(r.totalReturnPct)}%</strong></div><div>Max drawdown <strong>{fmt(r.maxDrawdownPct)}%</strong></div><div>Win rate <strong>{fmt(r.winRatePct)}{r.winRatePct===null?"":"%"}</strong></div><div>Profit factor <strong>{fmt(r.profitFactor)}</strong></div><div>Closed trades <strong>{r.trades.length}</strong></div><div>Observasi <strong>{r.observations}</strong></div></div>;
   return <main className={dark?"workspace":"workspace light"}>
-    <header className="appHeader"><div><span className="brand">NTP <b>3.0</b></span><small>PERSONAL RESEARCH TERMINAL</small></div><div className="headerActions"><span className="badge">PREVIEW • MULTI-TF</span><button onClick={()=>setDark(!dark)}>{dark?"Light mode":"Dark mode"}</button></div></header>
-    <div className="notice">Data: Sepaul Research (arsip XAU/USD M1 2021–2025, CC BY 4.0) / Biquote (candle live indikatif) / Alpha Vantage / Twelve Data. Backtest historis, bukan eksekusi transaksi. Preview dilindungi Vercel Authentication.</div>
-    <nav className="navTabs">{tabs.map(t=><button className={tab===t?"active":""} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
-    <div className="workspaceGrid"><aside><h3>Watchlist</h3>{watch.map(w=><button className="watch" key={w} onClick={()=>{const [a,s]=w.split(":");setAsset(a as AssetClass);setSymbol(s);setExchange(a==="stock"&&s.endsWith(".JK")?"XIDX":"");setProvider("");setTab("Market & Chart")}}>{w.replace(":"," · ")}</button>)}<button onClick={()=>{const key=asset+":"+symbol.toUpperCase();setWatch(w=>w.includes(key)?w:[...w,key])}}>+ Tambah simbol</button><hr/><h3>Priority markets</h3><button className="watch" onClick={()=>{setAsset("commodity");setSymbol("XAU/USD");setExchange("");setProvider("");setTab("Market & Chart")}}>XAUUSD · Gold</button><button className="watch" onClick={()=>{setAsset("stock");setSymbol("BBCA");setExchange("XIDX");setProvider("");setTab("Market & Chart")}}>IDX · Indonesia</button><h3>Forex pairs</h3>{fxWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("forex");setSymbol(s);setExchange("");setProvider("");setTab("Market & Chart")}}>{s}</button>)}<h3>IDX watch</h3>{stockWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("stock");setExchange("XIDX");setSymbol(s);setProvider("");setTab("Market & Chart")}}>{s}</button>)}<hr/><h3>System</h3><p>{series?"CONNECTED":"NOT CONNECTED"}</p><small>Pengaturan dan versi lokal disimpan pada perangkat ini. Tidak ada eksekusi order.</small></aside>
+    <header className="appHeader">
+      <div className="brandBlock"><span className="brand">NTP <b>3.0</b></span>
+        <small>{t("Terminal Analisis Pasar","Market Research Terminal")}</small>
+      </div>
+      <div className="headerActions">
+        <label className="compactControl">{t("Bahasa","Language")}
+          <select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value as InterfaceLanguage)}>
+            <option value="id">Bahasa Indonesia</option><option value="en">English</option>
+          </select>
+        </label>
+        <button type="button" className="themeButton" onClick={()=>setDark(!dark)}>
+          {dark?t("☀ Terang","☀ Light"):t("☾ Gelap","☾ Dark")}
+        </button>
+      </div>
+    </header>
+    <nav className="navTabs" aria-label="Main navigation">
+      {mainTabs.map(name=><button key={name} type="button" className={tab===name?"active":""}
+        onClick={()=>setTab(name)}>{labelForTab(name,language)}</button>)}
+      <select aria-label={t("Menu lainnya","More menus")} className="moreMenu"
+        value={secondaryTabs.some(name=>name===tab) ? tab : ""}
+        onChange={e=>{if(e.target.value)setTab(e.target.value as typeof tabs[number])}}>
+        <option value="">{t("Lainnya","More")}</option>
+        {secondaryTabs.map(name=><option key={name} value={name}>{labelForTab(name,language)}</option>)}
+      </select>
+    </nav>
+    <div className="workspaceGrid">
+      <aside className="watchSidebar">
+        <div className="sidebarHeading"><h3>{t("Watchlist","Watchlist")}</h3>
+          <span className="watchCount">{watch.length}</span>
+        </div>
+        {watch.length===0?<p className="watchEmpty">{t("Klik ☆ pada simbol untuk menyimpannya.","Star ☆ a symbol to add it here.")}</p>:null}
+        <div className="watchItems">
+          {watch.map(key=>{
+            const parts=key.split(":");
+            return <div className="watchItem" key={key}>
+              <button type="button" className="watchSymbol" onClick={()=>pickStarred(key)}
+                title={t("Buka simbol","Open symbol")}>{parts[1]}</button>
+              <button type="button" className="watchRemove"
+                aria-label={t("Hapus dari watchlist","Remove from watchlist")}
+                title={t("Hapus bintang","Unstar")}
+                onClick={()=>setWatch(old=>old.filter(x=>x!==key))}>★</button>
+            </div>;
+          })}
+        </div>
+        <div className="watchHint">{t("Disimpan di browser ini.","Saved in this browser.")}</div>
+      </aside>
     <section className="panel">
-      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>Market<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>Symbol<input value={symbol} onChange={e=>setSymbol(e.target.value)} placeholder="IBM / EUR/USD"/></label>{asset==="stock"&&<label>Exchange<select value={exchange} onChange={e=>{setExchange(e.target.value);setProvider("");if(e.target.value==="XIDX")setSymbol("BBCA")}}>{exchanges.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}<label>Timeframe<select value={timeframe} onChange={e=>setTimeframe(e.target.value as Interval)}>{intervals.map(t=><option key={t} value={t}>{labels[t]}</option>)}</select></label><label>Provider<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="">Auto</option><option value="alpha-vantage">Alpha Vantage</option><option value="biquote">Biquote (indicative)</option><option value="twelve-data">Twelve Data</option></select></label><button className="primary" disabled={busy||researchBusy} type="submit">{busy?"Loading…":"Muat data"}</button></form><p className="message">{message}</p><div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={Boolean(liveEnabled&&isBiquoteLive)} disabled={!isBiquoteLive||busy} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle (Biquote)</label><span className="badge">{liveStatusLabel}</span><strong>MODE: {activeMarketMode}</strong></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><div className="controls"><label>Arsip XAU/USD M1 1 tahun<select value={historyYear} onChange={e=>setHistoryYear(Number(e.target.value))} disabled={busy||researchBusy}><option value={2025}>2025</option><option value={2024}>2024</option><option value={2023}>2023</option><option value={2022}>2022</option><option value={2021}>2021</option></select></label><button className="primary" type="button" disabled={busy||researchBusy} onClick={()=>void loadAnnualGoldHistory()}>{historyLoading?"Mengunduh dan memvalidasi…":"Muat 1 tahun XAU/USD M1"}</button><button type="button" disabled={busy||researchBusy} onClick={()=>void loadData(undefined,{asset:"commodity",symbol:"XAU/USD",interval:"1min",provider:"biquote"})}>Aktifkan LIVE XAU/USD M1</button><span>{historyProgress}</span></div>
+      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>{t("Pasar","Market")}<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>{t("Simbol","Symbol")}<input value={symbol}
+          onChange={e=>setSymbol(e.target.value)} placeholder="XAU/USD · EUR/USD · BBCA"/></label>
+        <button type="button" className={"starToggle"+(starred?" isStarred":"")}
+          aria-pressed={starred} title={starred?t("Hapus bintang","Unstar"):t("Tambahkan ke watchlist","Add to watchlist")}
+          onClick={toggleWatchlist}>{starred?"★":"☆"}</button>{asset==="stock"&&<label>Exchange<select value={exchange} onChange={e=>{setExchange(e.target.value);setProvider("");if(e.target.value==="XIDX")setSymbol("BBCA")}}>{exchanges.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>}<label>{t("Kerangka Waktu","Timeframe")}<select value={timeframe} onChange={e=>setTimeframe(e.target.value as Interval)}>{intervals.map(t=><option key={t} value={t}>{labels[t]}</option>)}</select></label><label>{t("Sumber","Provider")}<select value={provider} onChange={e=>setProvider(e.target.value)}><option value="">Auto</option><option value="alpha-vantage">Alpha Vantage</option><option value="biquote">Biquote (indicative)</option><option value="twelve-data">Twelve Data</option></select></label><button className="primary" disabled={busy||researchBusy} type="submit">{busy?t("Memuat…","Loading…"):t("Muat Data","Load Data")}</button></form><p className="message">{message}</p><div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={Boolean(liveEnabled&&isBiquoteLive)} disabled={!isBiquoteLive||busy} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle (Biquote)</label><span className="badge">{liveStatusLabel}</span><strong>MODE: {activeMarketMode}</strong></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><div className="controls"><label>Arsip XAU/USD M1 1 tahun<select value={historyYear} onChange={e=>setHistoryYear(Number(e.target.value))} disabled={busy||researchBusy}><option value={2025}>2025</option><option value={2024}>2024</option><option value={2023}>2023</option><option value={2022}>2022</option><option value={2021}>2021</option></select></label><button className="primary" type="button" disabled={busy||researchBusy} onClick={()=>void loadAnnualGoldHistory()}>{historyLoading?"Mengunduh dan memvalidasi…":"Muat 1 tahun XAU/USD M1"}</button><button type="button" disabled={busy||researchBusy} onClick={()=>void loadData(undefined,{asset:"commodity",symbol:"XAU/USD",interval:"1min",provider:"biquote"})}>Aktifkan LIVE XAU/USD M1</button><span>{historyProgress}</span></div>
       {series?.provider==="sepaulresearch-ccby4"&&<p className="message"><strong>MODE HISTORI:</strong> Seluruh candle bersumber dari arsip tahun {series?.candles[0]?.date.slice(0,4)}; candle tidak berjalan real-time. Klik “Aktifkan LIVE XAU/USD M1” untuk berpindah ke Biquote; data historis tetap tersedia di sumber arsip.</p>}
       <small>Arsip Sepaul Research, lisensi <a href="https://github.com/sepaulresearch/market-datasets" target="_blank" rel="noreferrer">CC BY 4.0</a>. Sumber data historis OTC/CFD; bukan feed live. Download otomatis sekali lalu tersimpan dalam cache browser apabila tersedia. Backtest tetap memperhitungkan asumsi biaya transaksi.</small>
       <small>CSV: pilih simbol dan timeframe sebelum import. Timestamp tanpa zona dianggap UTC. Gunakan data yang Anda berhak gunakan. Candle live tidak masuk backtest.</small>
