@@ -20,7 +20,7 @@ export function useLiveMarket(series:HistoricalSeries|null,enabled:boolean){
     lastTimestamp.current=0;lastMid.current=undefined;lastReceived.current=0;
     setCandle(series?.currentCandle);setTickTime(undefined);setTickAgeAtReceiveMs(undefined);
     if(!enabled||series?.provider!=="biquote"){setState("OFF");return;}
-    let active=true,polling=false,nextPoll=0,backoffMs=1500;
+    let active=true,polling=false,nextPoll=0,backoffMs=1000;
     const symbol=series.symbol.replace("/","");
     setState("CONNECTING");
     const connection=new HubConnectionBuilder()
@@ -48,7 +48,7 @@ export function useLiveMarket(series:HistoricalSeries|null,enabled:boolean){
       setTickTime(result.stamp);
       setTickAgeAtReceiveMs(Math.max(0,received-timestamp));
       transition(mode);
-      backoffMs=1500;
+      backoffMs=1000;
     };
     connection.on("ReceiveTick",(raw:unknown)=>receive(raw,"LIVE_INDICATIVE"));
     connection.onreconnecting(()=>{if(active)transition("RECONNECTING")});
@@ -91,7 +91,7 @@ export function useLiveMarket(series:HistoricalSeries|null,enabled:boolean){
         .finally(()=>{polling=false});
     };
     // Initial fallback immediately if SignalR negotiation fails, without a fixed five-second wait.
-    const timer=window.setInterval(poll,700);
+    const timer=window.setInterval(poll,250);
     return()=>{active=false;window.clearInterval(timer);void connection.stop().catch(()=>{})};
   },[series,enabled]);
   return {candle,state,tickTime,tickAgeAtReceiveMs};
