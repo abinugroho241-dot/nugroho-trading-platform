@@ -29,7 +29,7 @@ test("Pine bar_time coordinates resolve without inventing timestamps",()=>{
 test("deleted drawings and bad colors/coordinates are skipped or sanitized",()=>{
  const shapes=normalizePineDrawings({
   boxes:[{left:1,right:3,top:100,bottom:90,bgcolor:"url(javascript:bad)"},{left:1,right:4,top:105,bottom:88,_deleted:true}],
-  labels:[{x:300,y:100,text:"BOS"},{x:2,y:-8,text:"CHoCH"}],
+  labels:[{x:1000,y:100,text:"BOS"},{x:2,y:-8,text:"CHoCH"}],
   closedTrades:[{direction:"long",entryBar:1,exitBar:5,entryPrice:100,exitPrice:90,profit:-10,qty:1}]
  },times);
  assert.equal(shapes.boxes.length,1);
