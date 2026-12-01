@@ -1,0 +1,145 @@
+export type PineParameterType="int"|"float"|"bool"|"string"|"color";
+export type PineParameter={
+  key:string;type:PineParameterType;title:string;group:string;
+  defaultValue:number|boolean|string;
+  min?:number;max?:number;step?:number;
+  options?:string[];
+  inline?:string;
+};
+export type PineProperty={
+  key:string;label:string;value:string;
+  type:"number"|"text"|"boolean";
+};
+type Span={text:string;start:number;end:number};
+function quoted(value:string):string|null{
+  const match=/^(["'])([\s\S]*)\1$/.exec(value.trim());
+  return match?match[2]:null;
+}
+function splitArgs(raw:string):string[]{
+  const arr:string[]=[];let start=0,depth=0,brackets=0,quote="",escape=false;
+  for(let i=0;i<raw.length;i++){
+    const ch=raw[i];
+    if(escape){escape=false;continue}
+    if(quote){if(ch==="\\"){escape=true;continue}if(ch===quote)quote="";continue}
+    if(ch==="'"||ch==='"'){quote=ch;continue}
+    if(ch==="(")depth++;
+    else if(ch===")")depth--;
+    else if(ch==="[")brackets++;
+    else if(ch==="]")brackets--;
+    else if(ch===","&&depth===0&&brackets===0){
+      arr.push(raw.slice(start,i).trim());start=i+1;
+    }
+  }
+  arr.push(raw.slice(start).trim());return arr;
+}
+function findCall(source:string,open:number):Span|null{
+  let depth=0,quotedBy="",escape=false;
+  for(let i=open;i<source.length;i++){
+    const ch=source[i];
+    if(escape){escape=false;continue}
+    if(quotedBy){if(ch==="\\")escape=true;else if(ch===quotedBy)quotedBy="";continue}
+    if(ch==="'"||ch==='"'){quotedBy=ch;continue}
+    if(ch==="(")depth++;
+    if(ch===")"){depth--;if(depth===0)return{text:source.slice(open+1,i),start:open,end:i+1}}
+  }
+  return null;
+}
+function namedAndPositional(raw:string){
+  const args=splitArgs(raw),positional:string[]=[];
+  const named=new Map<string,string>();
+  for(const argument of args){
+    const m=/^([a-zA-Z_]\w*)\s*=\s*([\s\S]+)$/.exec(argument);
+    if(m)named.set(m[1],m[2].trim());else positional.push(argument.trim());
+  }
+  return {named,positional};
+}
+function numeric(value:string|undefined):number|undefined{
+  if(!value)return undefined;
+  const num=Number(value);
+  return Number.isFinite(num)?num:undefined;
+}
+const pineColors:Record<string,string>={
+  red:"#ef4444",green:"#22c55e",blue:"#3b82f6",aqua:"#22d3ee",
+  orange:"#f97316",yellow:"#eab308",purple:"#a855f7",white:"#ffffff",
+  black:"#000000",gray:"#94a3b8",silver:"#94a3b8",teal:"#14b8a6",
+  lime:"#84cc16",fuchsia:"#d946ef",maroon:"#7f1d1d",navy:"#1e3a8a"
+};
+function color(value:string):string|undefined{
+  const match=/^color\.([a-zA-Z]+)$/.exec(value);
+  if(match)return pineColors[match[1]];
+  const literal=quoted(value);
+  if(literal&&/^#[\da-f]{6}$/i.test(literal))return literal;
+  return undefined;
+}
+export function inspectPineInputs(source:string):PineParameter[]{
+  if(source.length>200000)throw Error("INPUT_SOURCE_TOO_LARGE");
+  const result:PineParameter[]=[];
+  const matcher=/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*input\.(int|float|bool|string|color)\s*\(/g;
+  let match:RegExpExecArray|null;
+  while((match=matcher.exec(source))!==null){
+    if(result.length>=120)break;
+    const preceding=source.slice(source.lastIndexOf("\n",match.index)+1,match.index).trimStart();
+    if(preceding.startsWith("//"))continue;
+    const parsed=findCall(source,matcher.lastIndex-1);
+    if(!parsed)continue;
+    const [key,type]=[match[1],match[2] as PineParameterType];
+    const {named,positional}=namedAndPositional(parsed.text);
+    const raw=named.get("defval")??positional[0];
+    const defaultValue:typeValue=type==="bool"
+      ?(raw==="true"?true:raw==="false"?false:undefined)
+      :type==="int"||type==="float"?numeric(raw)
+      :type==="color"?color(raw??"")
+      :quoted(raw??"")??undefined;
+    if(defaultValue===undefined)continue;
+    const title=quoted(named.get("title")??positional[1]??"")??key;
+    const group=quoted(named.get("group")??"")??"General";
+    const inline=quoted(named.get("inline")??"")??undefined;
+    const min=numeric(named.get("minval")),max=numeric(named.get("maxval"));
+    const step=numeric(named.get("step"));
+    const optionsRaw=named.get("options");
+    const options=optionsRaw&&optionsRaw.startsWith("[")&&optionsRaw.endsWith("]")
+      ?splitArgs(optionsRaw.slice(1,-1)).map(v=>quoted(v)??v).slice(0,30)
+      :undefined;
+    result.push({key,type,title,group,defaultValue,min,max,step,inline,options});
+  }
+  return result;
+}
+type typeValue=number|boolean|string|undefined;
+export function inspectPineProperties(source:string):PineProperty[]{
+  const match=/\bstrategy\s*\(/.exec(source);
+  if(!match)return [];
+  const arg=findCall(source,match.index+match[0].lastIndexOf("("));
+  if(!arg)return [];
+  const {named}=namedAndPositional(arg.text);
+  return ([
+    ["initial_capital","Initial Capital","number"],
+    ["pyramiding","Pyramiding","number"],
+    ["default_qty_value","Order Size","number"],
+    ["process_orders_on_close","Process on Close","boolean"],
+    ["commission_value","Commission","number"],
+    ["slippage","Slippage (ticks)","number"],
+    ["margin_long","Margin Long","number"],
+    ["margin_short","Margin Short","number"],
+    ["currency","Currency","text"]
+  ] as const).filter(([key])=>named.has(key)).map(([key,label,type])=>({
+    key,label,type,value:named.get(key)!
+  }));
+}
+export function updatePineProperty(source:string,key:string,value:string):string{
+  const valid=["initial_capital","pyramiding","default_qty_value",
+    "process_orders_on_close","commission_value","slippage",
+    "margin_long","margin_short","currency"];
+  if(!valid.includes(key))throw Error("UNSUPPORTED_PINE_PROPERTY");
+  const strategy=/\bstrategy\s*\(/.exec(source);
+  if(!strategy)throw Error("NO_STRATEGY_DECLARATION");
+  const arg=findCall(source,strategy.index+strategy[0].lastIndexOf("("));
+  if(!arg)throw Error("UNTERMINATED_STRATEGY_DECLARATION");
+  const isBoolean=key==="process_orders_on_close";
+  if(isBoolean&&!["true","false"].includes(value))throw Error("INVALID_PROPERTY_VALUE");
+  if(!isBoolean&&key!=="currency"&&(!Number.isFinite(Number(value))||Number(value)<0))
+    throw Error("INVALID_PROPERTY_VALUE");
+  if(key==="currency"&&!/^currency\.[A-Z]{3}$/.test(value))throw Error("INVALID_PROPERTY_VALUE");
+  const re=new RegExp("\\b"+key+"\\s*=\\s*([^,\\n)]+)");
+  const next=re.test(arg.text)?arg.text.replace(re,key+"="+value):arg.text+", "+key+"="+value;
+  return source.slice(0,arg.start+1)+next+source.slice(arg.end-1);
+}
