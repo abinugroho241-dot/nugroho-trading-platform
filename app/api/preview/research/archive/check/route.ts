@@ -29,6 +29,7 @@ export async function GET(request:Request){
     return result({
       status:"PASS",test:"ACTUAL_ANNUAL_XAUUSD_M1",
       source:SOURCE_PAGE,license:SOURCE_LICENSE,
+      archiveBytes:zip.byteLength,sourceCorsOrigin:response.headers.get("access-control-allow-origin"),
       priceType:"OTC CFD broker bid",year,observations:candles.length,
       first:audit.first,last:audit.last,spanDays:audit.spanDays,
       duplicateTimestamps:audit.duplicateTimestamps,
