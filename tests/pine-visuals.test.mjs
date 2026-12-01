@@ -40,3 +40,15 @@ test("deleted drawings and bad colors/coordinates are skipped or sanitized",()=>
 test("no script drawings or trades means no invented TP/SL rectangles",()=>{
  assert.deepEqual(normalizePineDrawings({},times),{boxes:[],lines:[],labels:[],trades:[]});
 });
+
+test("Pine future bar_index target boxes remain valid for forward projected TP SL",()=>{
+ const last=times.length-1;
+ const d=normalizePineDrawings({boxes:[{
+   id:7,left:last-2,right:last+20,top:121,bottom:102,
+   xloc:"bar_index",text:"Projected TP / SL",bgcolor:"#22c55e44"
+ }]},times);
+ assert.equal(d.boxes.length,1);
+ assert.equal(d.boxes[0].fromIndex,last-2);
+ assert.equal(d.boxes[0].toIndex,last+20);
+ assert.equal(d.boxes[0].to,times[last]); // time proxy; renderer uses the exact future logical coordinate
+});
