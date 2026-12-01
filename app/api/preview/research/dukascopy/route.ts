@@ -47,7 +47,10 @@ export async function GET(req:Request){
       note:"Historical broker bid/ask quotes; not an exchange consolidated price. Zero observations may reflect market closure or missing coverage.",
       candles
     },200);
-  }catch{
+  }catch(error){
+    const msg=error instanceof Error?error.message:"UNKNOWN_UPSTREAM_ERROR";
+    const safe=msg.replace(/https?:\\/\\/[^\\s]+/g,"[UPSTREAM_URL]").slice(0,240);
+    console.error("NTP_DUKASCOPY_HISTORY",error instanceof Error?error.name:"Unknown",safe);
     return json({status:"ERROR",error:"DUKASCOPY_HISTORY_UNAVAILABLE"},502);
   }
 }
