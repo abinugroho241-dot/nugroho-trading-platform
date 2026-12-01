@@ -37,7 +37,7 @@ export function parseGoldM1Archive(
       if (match) {
         if (!Number.isFinite(info.originalSize) ||
             info.originalSize > MAX_EXTRACTED_BYTES ||
-            info.originalSize < 1000) throw Error("ARCHIVE_ENTRY_SIZE_INVALID");
+            info.originalSize < 100) throw Error("ARCHIVE_ENTRY_SIZE_INVALID");
         candidateSize = info.originalSize;
       }
       return match;
