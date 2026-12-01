@@ -19,7 +19,7 @@
     "@microsoft/signalr": "^10.0.0",
     "dukascopy-node": "1.50.0",
     "fflate": "0.8.2",
-    "@quanttrade/pinescript": "1.0.0"
+    "@quanttrade/pinescript": "git+https://github.com/akquant/pinescript.git#v1.0.0"
   },
   "devDependencies": {
     "typescript": "latest",
