@@ -5,6 +5,7 @@ import {createChart,CandlestickSeries,LineSeries,BarSeries,AreaSeries,HistogramS
 import type {Candle} from "../../lib/market/types";
 import type {Values} from "../../lib/indicators/engine";
 import {validateTradeBox,type TradeBox} from "../../lib/chart/trade-box";
+import {formatChartTimestamp,type ChartTimezone,type InterfaceLanguage} from "../../lib/chart/time";
 export type Trace={name:string;values:Values;color?:string;width?:number};
 
 const chartTime=(date:string):Time=>date.includes("T")?(Date.parse(date)/1000 as UTCTimestamp):date;
@@ -17,12 +18,33 @@ type ChartProps={
   dark?:boolean;volume?:boolean;oscillator?:boolean;live?:Candle;
   tradeBox?:TradeBox|null;onPickPrice?:(price:number)=>void;pickPriceEnabled?:boolean;
   onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
+  timezone?:ChartTimezone;language?:InterfaceLanguage;
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
-  tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange
+  tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id"
 }:ChartProps){
- const container=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
+ const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
+ const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
+ const chartHeight=oscillator?205:fullscreen?Math.max(360,(typeof window!=="undefined"?window.innerHeight:850)-70):440;
+ useEffect(()=>{
+   const callback=()=>setFullscreen(document.fullscreenElement===frame.current);
+   document.addEventListener("fullscreenchange",callback);
+   return ()=>document.removeEventListener("fullscreenchange",callback);
+ },[]);
+ async function toggleFullscreen(){
+   if(!frame.current)return;
+   try{
+     if(document.fullscreenElement===frame.current)await document.exitFullscreen();
+     else await frame.current.requestFullscreen();
+   }catch{/* browser fullscreen permission may be denied */}
+ }
+ function zoom(factor:number){
+   const scale=chartRef.current?.timeScale(),range=scale?.getVisibleLogicalRange();
+   if(!scale||!range)return;
+   const mid=(range.from+range.to)/2,half=(range.to-range.from)*factor/2;
+   scale.setVisibleLogicalRange({from:mid-half,to:mid+half});
+ }
  const chartRef=useRef<IChartApi|null>(null),toYRef=useRef<((price:number)=>number|null)|null>(null);
  const fromYRef=useRef<((coordinate:number)=>number|null)|null>(null);
  const draggingRef=useRef<"entry"|"takeProfit"|"stopLoss"|null>(null);
@@ -35,11 +57,15 @@ export default function Chart({
  useEffect(()=>{
   if(!container.current)return;
   const background=dark?"#0c1424":"#ffffff",fg=dark?"#b5c3d8":"#26324a",grid=dark?"#1c2a3d":"#e6edf5";
-  const chart=createChart(container.current,{autoSize:true,height:oscillator?205:420,
+  const chart=createChart(container.current,{autoSize:true,height:chartHeight,
     layout:{background:{type:ColorType.Solid,color:background},textColor:fg,attributionLogo:true},
     grid:{vertLines:{color:grid},horzLines:{color:grid}},
     crosshair:{mode:0},rightPriceScale:{borderColor:grid},
-    timeScale:{borderColor:grid,timeVisible:candles.some(c=>c.date.includes("T")),secondsVisible:false}
+    localization:{locale:language==="id"?"id-ID":"en-US",
+      timeFormatter:(t)=>formatChartTimestamp(t,timezone,language,"full")},
+    timeScale:{borderColor:grid,timeVisible:candles.some(c=>c.date.includes("T")),
+      secondsVisible:false,barSpacing:8,
+      tickMarkFormatter:(t,kind)=>formatChartTimestamp(t,timezone,language,kind<=2?"date":"time")}
   });
   chartRef.current=chart;
   let toY:((price:number)=>number|null)|null=null;
@@ -98,7 +124,14 @@ export default function Chart({
   window.addEventListener("pointermove",move);
   window.addEventListener("pointerup",end);
   window.addEventListener("blur",end);
+  chart.subscribeCrosshairMove(param=>{
+    if(oscillator)return;
+    setHoverTime(param.time?formatChartTimestamp(param.time,timezone,language,"full"):null);
+  });
   chart.timeScale().fitContent();
+  if(candles.length>120)chart.timeScale().setVisibleLogicalRange({
+    from:candles.length-120,to:candles.length-1+5
+  });
   recompute();
   return()=>{
     observer.disconnect();chart.timeScale().unsubscribeVisibleLogicalRangeChange(recompute);
@@ -106,7 +139,7 @@ export default function Chart({
     draggingRef.current=null;
     recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;fromYRef.current=null;update.current=null;chart.remove();
   };
- },[candles,traces,kind,dark,volume,oscillator]);
+ },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight]);
  useEffect(()=>{if(live&&update.current&&(!candles.length||Date.parse(live.date)>Date.parse(candles.at(-1)!.date)))update.current(live)},[live,candles,traces,kind,dark,volume,oscillator]);
  const fmt=(v:number)=>v.toLocaleString("id-ID",{maximumFractionDigits:5});
  const overlay=tradeBox?.enabled&&box&&!oscillator?<>
@@ -118,8 +151,20 @@ export default function Chart({
    <div className="tradeLine entry" style={{left:box.left,top:box.topOffset+box.entryY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="entry"}}>ENTRY {fmt(tradeBox.entry)} • R:R 1:{box.rr.toFixed(2)}</div>
    <div className="tradeLine stop" style={{left:box.left,top:box.topOffset+box.stopY,width:box.width}} onPointerDown={e=>{e.preventDefault();e.stopPropagation();draggingRef.current="stopLoss"}}>SL {fmt(tradeBox.stopLoss)}</div>
   </>:null;
- return <div className={"chartFrame"+(pickPriceEnabled?" picking":"")}>
-   <div className="chartCanvas" ref={container} style={{height:oscillator?205:420}}/>
+ return <div ref={frame} className={"chartFrame"+(pickPriceEnabled?" picking":"")+(fullscreen?" chartFullscreen":"")}>
+   {!oscillator&&<div className="chartToolstrip">
+     <span className="chartTimeReadout">{hoverTime??formatChartTimestamp(
+       live?.date??candles.at(-1)?.date??"",timezone,language,"full"
+     )} · {timezone==="Asia/Jakarta"?"WIB":timezone==="UTC"?"UTC":"New York"}</span>
+     <div className="chartToolActions">
+       <button type="button" onClick={()=>zoom(0.65)} title={language==="id"?"Perbesar":"Zoom in"} aria-label="Zoom in">+</button>
+       <button type="button" onClick={()=>zoom(1.5)} title={language==="id"?"Perkecil":"Zoom out"} aria-label="Zoom out">−</button>
+       <button type="button" onClick={()=>void toggleFullscreen()} title={fullscreen?"Exit fullscreen":"Fullscreen"}>
+         {fullscreen?"↙":"⛶"} <span>{fullscreen?"Exit":"Full"}</span>
+       </button>
+     </div>
+   </div>}
+   <div className="chartCanvas" ref={container} style={{height:chartHeight}}/>
    {overlay}
  </div>;
 }
