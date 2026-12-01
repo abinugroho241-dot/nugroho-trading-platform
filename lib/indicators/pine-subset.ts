@@ -1,5 +1,6 @@
 import type {Candle} from "../market/types";
 import {sma, ema, indicator, type Values} from "./engine.ts";
+import {MAX_PINE_SOURCE_CHARS} from "./pine-audit.ts";
 
 export type PineInput = {key:string; label:string; value:number; min:number; max:number};
 export type PinePlot = {source:string; title:string; color:string; width:number};
@@ -36,7 +37,12 @@ const fieldNames=["open","high","low","close","hl2","hlc3","ohlc4"];
 const identifier=/^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function compilePineSubset(code:string):PineProgram{
-  if(typeof code!=="string"||code.length>12000)throw Error("Pine code exceeds 12,000 characters");
+  if(typeof code!=="string"||code.length>MAX_PINE_SOURCE_CHARS)
+    throw Error("Pine source exceeds "+MAX_PINE_SOURCE_CHARS.toLocaleString("en-US")+" characters");
+  if(/^\s*strategy\s*\(/m.test(code))
+    throw Error("STRATEGY_NOT_EXECUTABLE: strategy() requires an execution/backtest engine that NTP Pine subset does not provide. Code remains available for audit or export.");
+  if(/^\s*library\s*\(/m.test(code))
+    throw Error("LIBRARY_NOT_EXECUTABLE: Pine libraries cannot run in the NTP indicator subset.");
   const lines=code.replace(/\r/g,"").split("\n").map(s=>s.trim())
     .filter(s=>s && !s.startsWith("//"));
   if(lines.length>90)throw Error("Pine subset supports at most 90 statements");
