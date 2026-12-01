@@ -1,5 +1,5 @@
 "use client";
-import {useState,useMemo,useEffect} from "react";
+import {useState,useMemo,useEffect,useRef} from "react";
 import Chart,{type Trace} from "./chart";
 import {indicator,registry,type IndicatorId} from "../../lib/indicators/engine";
 import {evaluateFormula} from "../../lib/indicators/formula";
@@ -20,9 +20,10 @@ type Saved={id:string;name:string;formula:string;created:string};
 const fmt=(x:number|null|undefined,d=2)=>x===null||x===undefined?"—":Number(x).toLocaleString("id-ID",{maximumFractionDigits:d,minimumFractionDigits:d});
 export default function Workspace(){
   const [tab,setTab]=useState<typeof tabs[number]>("Market & Chart"),[dark,setDark]=useState(true);
-  const [asset,setAsset]=useState<AssetClass>("stock"),[symbol,setSymbol]=useState("IBM"),[timeframe,setTimeframe]=useState<Interval>("1d"),[exchange,setExchange]=useState(""),[provider,setProvider]=useState(""),[series,setSeries]=useState<HistoricalSeries|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("Data belum dimuat. Pilih simbol dan klik Muat data.");
+  const [asset,setAsset]=useState<AssetClass>("commodity"),[symbol,setSymbol]=useState("XAU/USD"),[timeframe,setTimeframe]=useState<Interval>("1min"),[exchange,setExchange]=useState(""),[provider,setProvider]=useState(""),[series,setSeries]=useState<HistoricalSeries|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("Data belum dimuat. Pilih simbol dan klik Muat data.");
   const [liveEnabled,setLiveEnabled]=useState(true),[startDate,setStartDate]=useState(""),[endDate,setEndDate]=useState(""),[researchBusy,setResearchBusy]=useState(false);
   const [historyYear,setHistoryYear]=useState(2025),[historyLoading,setHistoryLoading]=useState(false),[historyProgress,setHistoryProgress]=useState("");
+  const archiveAutoStarted=useRef(false);
   const [kind,setKind]=useState<"candles"|"line"|"bar"|"area">("candles"),[volume,setVolume]=useState(true),[selected,setSelected]=useState<IndicatorId[]>(["SMA","EMA"]),[period,setPeriod]=useState(14);
   const [watch,setWatch]=useState<string[]>(["stock:IBM","forex:EUR/USD","commodity:XAU/USD","stock:BBCA.JK"]),[versions,setVersions]=useState<Saved[]>([]),[ready,setReady]=useState(false);
   const [formula,setFormula]=useState(defaultFormula),[customName,setCustomName]=useState("Custom EMA"),[customTrace,setCustomTrace]=useState<Trace|null>(null),[labMessage,setLabMessage]=useState("");
@@ -127,6 +128,11 @@ export default function Workspace(){
     }finally{setBusy(false);setHistoryLoading(false)}
   }
   function executeResearch(mode:"basic"|"advanced"|"holdout"|"walk"){if(researchBusy||!series||researchCandles.length===0)return;setResearchBusy(true);setStrategyMessage("Menghitung "+researchCandles.length.toLocaleString("id-ID")+" candle…");const worker=new Worker(new URL("./research.worker.ts",import.meta.url));worker.onmessage=e=>{worker.terminate();setResearchBusy(false);if(!e.data.ok){setStrategyMessage(e.data.error??"Research failed");return}if(mode==="basic")setResult(e.data.result);else if(mode==="advanced")setAdvanced(e.data.result);else if(mode==="holdout")setOptim(e.data.result);else setWalk(e.data.result);setStrategyMessage("PASS — perhitungan selesai; candle terbuka tidak digunakan.")};worker.onerror=()=>{worker.terminate();setResearchBusy(false);setStrategyMessage("ERROR — research worker failed")};worker.postMessage({mode,candles:researchCandles,fast,slow,fee,slippage,config:{rule,direction,fast,slow,period,allocationPct:allocation,stopPct:stop,targetPct:target,feeBps:fee,spreadBps:spread,slippageBps:slippage}})}
+  useEffect(()=>{
+    if(!ready||archiveAutoStarted.current)return;
+    archiveAutoStarted.current=true;
+    void loadAnnualGoldHistory();
+  },[ready]);
   const runBacktest=()=>executeResearch("basic"),optimize=()=>executeResearch("holdout"),runAdvancedTest=()=>executeResearch("advanced");
   function exportReport(){if(!series||(!result&&!advanced&&!optim&&!walk))return;const payload={version:"0.5.0",provider:series.provider,asset:series.asset,symbol:series.symbol,interval:series.interval,from:researchFrom,to:researchTo,observations:researchCandles.length,baseline:result,advanced,holdout:optim,walkForward:walk,approval:"REQUIRED"};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="ntp-research-report.json";a.click();URL.revokeObjectURL(url)}
   const runWalk=()=>executeResearch("walk");
@@ -134,7 +140,7 @@ export default function Workspace(){
   const summary=(r:Result)=><div className="metrics"><div>Return <strong>{fmt(r.totalReturnPct)}%</strong></div><div>Max drawdown <strong>{fmt(r.maxDrawdownPct)}%</strong></div><div>Win rate <strong>{fmt(r.winRatePct)}{r.winRatePct===null?"":"%"}</strong></div><div>Profit factor <strong>{fmt(r.profitFactor)}</strong></div><div>Closed trades <strong>{r.trades.length}</strong></div><div>Observasi <strong>{r.observations}</strong></div></div>;
   return <main className={dark?"workspace":"workspace light"}>
     <header className="appHeader"><div><span className="brand">NTP <b>3.0</b></span><small>PERSONAL RESEARCH TERMINAL</small></div><div className="headerActions"><span className="badge">PREVIEW • MULTI-TF</span><button onClick={()=>setDark(!dark)}>{dark?"Light mode":"Dark mode"}</button></div></header>
-    <div className="notice">Data: Alpha Vantage / Biquote / Twelve Data • Streaming indikatif untuk Biquote • Data historis untuk backtest • Riset dan simulasi saja. Akses Preview dilindungi Vercel Authentication.</div>
+    <div className="notice">Data: Sepaul Research (arsip XAU/USD M1 2021–2025, CC BY 4.0) / Biquote (candle live indikatif) / Alpha Vantage / Twelve Data. Backtest historis, bukan eksekusi transaksi. Preview dilindungi Vercel Authentication.</div>
     <nav className="navTabs">{tabs.map(t=><button className={tab===t?"active":""} key={t} onClick={()=>setTab(t)}>{t}</button>)}</nav>
     <div className="workspaceGrid"><aside><h3>Watchlist</h3>{watch.map(w=><button className="watch" key={w} onClick={()=>{const [a,s]=w.split(":");setAsset(a as AssetClass);setSymbol(s);setExchange(a==="stock"&&s.endsWith(".JK")?"XIDX":"");setProvider("");setTab("Market & Chart")}}>{w.replace(":"," · ")}</button>)}<button onClick={()=>{const key=asset+":"+symbol.toUpperCase();setWatch(w=>w.includes(key)?w:[...w,key])}}>+ Tambah simbol</button><hr/><h3>Priority markets</h3><button className="watch" onClick={()=>{setAsset("commodity");setSymbol("XAU/USD");setExchange("");setProvider("");setTab("Market & Chart")}}>XAUUSD · Gold</button><button className="watch" onClick={()=>{setAsset("stock");setSymbol("BBCA");setExchange("XIDX");setProvider("");setTab("Market & Chart")}}>IDX · Indonesia</button><h3>Forex pairs</h3>{fxWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("forex");setSymbol(s);setExchange("");setProvider("");setTab("Market & Chart")}}>{s}</button>)}<h3>IDX watch</h3>{stockWatch.map(s=><button className="watch" key={s} onClick={()=>{setAsset("stock");setExchange("XIDX");setSymbol(s);setProvider("");setTab("Market & Chart")}}>{s}</button>)}<hr/><h3>System</h3><p>{series?"CONNECTED":"NOT CONNECTED"}</p><small>Pengaturan dan versi lokal disimpan pada perangkat ini. Tidak ada eksekusi order.</small></aside>
     <section className="panel">
