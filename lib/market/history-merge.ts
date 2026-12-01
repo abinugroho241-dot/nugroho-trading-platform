@@ -1,4 +1,4 @@
-import { parseHistoryCSV } from "./csv-history";
+import { parseHistoryCSV } from "./csv-history.ts";
 import type { HistoricalSeries, AssetClass, Interval, Candle } from "./types";
 
 export type HistoryFile = { name: string; text: string };
