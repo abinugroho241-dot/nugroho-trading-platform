@@ -22,11 +22,11 @@ export function runAdvanced(c:Candle[],config:StrategyConfig,initial=10000){
     const bar=c[i],s=signal(i-1);
     if(position&&s!==0&&s!==position.side){close(position,bar.open,bar.date,"OPPOSITE_SIGNAL");position=null;}
     if(!position&&s!==0&&balance>0&&(direction==="BOTH"||direction===(s===1?"LONG":"SHORT"))){
-      const entry=bar.open*(1+s*friction),qty=balance*allocationPct/100/(entry*(1+fee)),entryFee=qty*entry*fee;
+      const entry:number=bar.open*(1+s*friction),qty:number=balance*allocationPct/100/(entry*(1+fee)),entryFee:number=qty*entry*fee;
       balance-=entryFee;position={side:s,entryDate:bar.date,entry,qty,fee:entryFee,stop:stopPct?entry*(1-s*stopPct/100):0,target:targetPct?entry*(1+s*targetPct/100):0};
     }
     if(position){
-      const p=position,st=p.stop>0&&(p.side===1?bar.low<=p.stop:bar.high>=p.stop),tp=p.target>0&&(p.side===1?bar.high>=p.target:bar.low<=p.target);
+      const p:Position=position,st:boolean=p.stop>0&&(p.side===1?bar.low<=p.stop:bar.high>=p.stop),tp:boolean=p.target>0&&(p.side===1?bar.high>=p.target:bar.low<=p.target);
       if(st){close(p,p.side===1?Math.min(p.stop,bar.open):Math.max(p.stop,bar.open),bar.date,"STOP_LOSS");position=null;}
       else if(tp){close(p,p.target,bar.date,"TAKE_PROFIT");position=null;}
     }
