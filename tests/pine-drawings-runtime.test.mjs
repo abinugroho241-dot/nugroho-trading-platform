@@ -23,3 +23,14 @@ if bar_index == 7
  assert.equal(result.drawings.boxes[0].from,Date.parse(candles[7].date)/1000);
  assert.equal(result.drawings.boxes[0].to,Date.parse(candles[15].date)/1000);
 });
+
+test("indicator-only structure plotshape is not a broker SELL order",()=>{
+ const source=[
+  '//@version=6',
+  'indicator("Structure",overlay=true)',
+  'plotshape(bar_index == 7,title="CHoCH",text="CHoCH",location=location.abovebar)'
+ ].join("\n");
+ const run=runPineRuntime(source,candles,{});
+ assert.equal(run.signals.length,0);
+ assert.ok(run.drawings.labels.some(x=>x.text==="CHoCH"));
+});
