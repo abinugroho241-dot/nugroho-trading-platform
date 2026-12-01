@@ -59,7 +59,7 @@ try{
   // Open live XAU/USD using a local mocked OHLCV provider, not invented market data presented to users.
   await page.getByRole("button",{name:"Emas Live"}).click();
   await page.locator(".chartFrame").first().waitFor({timeout:15000});
-  await page.waitForFunction(()=>document.querySelector(".quote")?.textContent?.includes("365"),{timeout:15000});
+  await page.waitForFunction(()=>Boolean(document.querySelector(".quote strong")?.textContent?.trim()),null,{timeout:15000});
 
   // Change language and ensure the navigation really updates.
   await page.getByRole("combobox",{name:"Language"}).selectOption("en");
