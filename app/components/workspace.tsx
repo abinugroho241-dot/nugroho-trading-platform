@@ -395,6 +395,7 @@ export default function Workspace(){
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
         timezone={chartTimezone} language={language}
         interval={series?.interval??timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
+        pineSignals={currentRuntime?.signals}
         tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
         onTradePriceChange={(field,price)=>setTradeBox(v=>{
           if(!v)return v;
