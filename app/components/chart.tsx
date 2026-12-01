@@ -10,6 +10,7 @@ import {candleCountdown} from "../../lib/chart/candle-countdown";
 import type {RuntimePineSignal} from "../../lib/indicators/pine-runtime-adapter";
 import type {Interval} from "../../lib/market/types";
 export type Trace={name:string;values:Values;color?:string;width?:number};
+const EMPTY_PINE_SIGNALS:RuntimePineSignal[]=[];
 
 const chartTime=(date:string):Time=>date.includes("T")?(Date.parse(date)/1000 as UTCTimestamp):date;
 const ohlc=(c:Candle)=>({time:chartTime(c.date),open:c.open,high:c.high,low:c.low,close:c.close});
@@ -28,7 +29,7 @@ type ChartProps={
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
   tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id",
-  interval="1min",liveTickTime,liveStatus,pineSignals=[]
+  interval="1min",liveTickTime,liveStatus,pineSignals=EMPTY_PINE_SIGNALS
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
