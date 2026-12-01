@@ -3,6 +3,11 @@ import {useEffect,useMemo,useState} from "react";
 import type {Candle} from "../../lib/market/types";
 import {compilePineSubset,runPineSubset,DEFAULT_PINE,type PineProgram} from "../../lib/indicators/pine-subset";
 import {auditPineSource,MAX_PINE_SOURCE_CHARS,type PineAudit} from "../../lib/indicators/pine-audit";
+import {inspectPineInputs} from "../../lib/indicators/pine-parameters";
+import {executePineWorker} from "../../lib/indicators/pine-worker-client";
+import type {RuntimePineResult} from "../../lib/indicators/pine-runtime-adapter";
+import PineSettingsDialog from "./pine-settings-dialog";
+import type {PineSettingsValue,PineStyle} from "./pine-settings-dialog";
 
 type Version={id:string;name:string;source:string;created:string};
 type Props={
@@ -13,16 +18,26 @@ type Props={
   onReset:()=>void;
   onInputChange:(key:string,value:number)=>void;
   onPlotStyleChange:(index:number,style:{color?:string;width?:number})=>void;
+  onRuntimeApply:(source:string,result:RuntimePineResult,inputs:Record<string,number|string|boolean>)=>void;
+  onRuntimeClear:()=>void;
+  onSourceApplied:(source:string,inputs:Record<string,number|string|boolean>)=>void;
 };
 const EDITOR_KEY="ntp-pine-editor-v1",VERSIONS_KEY="ntp-pine-versions-v1";
 const fmt=(n:number)=>n.toLocaleString("id-ID");
 
-export default function PineEditor({candles,program,overrides,onApply,onReset,onInputChange,onPlotStyleChange}:Props){
+export default function PineEditor({
+  candles,program,overrides,onApply,onReset,onInputChange,onPlotStyleChange,
+  onRuntimeApply,onRuntimeClear,onSourceApplied
+}:Props){
   const [source,setSource]=useState(DEFAULT_PINE);
   const [message,setMessage]=useState("Pine v5/v6: analisis strategi atau terapkan indikator subset.");
   const [audit,setAudit]=useState<PineAudit|null>(null);
   const [versions,setVersions]=useState<Version[]>([]);
   const [storageReady,setStorageReady]=useState(false);
+  const [running,setRunning]=useState(false),[showSettings,setShowSettings]=useState(false);
+  const [inputs,setInputs]=useState<Record<string,number|string|boolean>>({});
+  const [runtime,setRuntime]=useState<RuntimePineResult|null>(null);
+  const [plotStyles,setPlotStyles]=useState<Record<string,PineStyle>>({});
 
   useEffect(()=>{
     try{
@@ -43,32 +58,61 @@ export default function PineEditor({candles,program,overrides,onApply,onReset,on
 
   const characters=source.length;
   const lineCount=useMemo(()=>source.split(/\r\n|\n|\r/).length,[source]);
-  function analyzeAndApply(){
+  async function analyzeAndApply(script=source,overrideInputs=inputs){
     setAudit(null);
+    if(running)return;
+    setRunning(true);
     try{
-      const report=auditPineSource(source);
+      const report=auditPineSource(script);
       setAudit(report);
-      if(report.kind==="strategy"){
-        setMessage("STRATEGY INSPECTION ONLY — "+fmt(report.characters)+" karakter diterima. "+
-          "Deklarasi strategy() dikenali, tetapi strategi Pine ini belum dieksekusi atau dibacktest oleh NTP. "+
-          "Lihat rincian kompatibilitas di bawah.");
+      if(report.kind!=="indicator"&&report.kind!=="strategy"){
+        setMessage("NOT EXECUTABLE — "+report.kind+"; deklarasi Pine tidak didukung.");
         return;
       }
-      if(report.kind!=="indicator"){
-        setMessage("NOT EXECUTABLE — kode dikenali sebagai "+report.kind+". Silakan lihat laporan kompatibilitas.");
-        return;
+      if(candles.length<10)throw Error("Muat minimal 10 candle pada halaman Grafik terlebih dahulu.");
+      const defaults=inspectPineInputs(script);
+      const combinedInputs:Record<string,number|string|boolean>=Object.fromEntries(
+        defaults.map(p=>[p.key,overrideInputs[p.key]??p.defaultValue]));
+      setInputs(combinedInputs);onSourceApplied(script,combinedInputs);
+      if(report.kind==="indicator"){
+        try{
+          const compiled=compilePineSubset(script);
+          runPineSubset(compiled,candles);
+          onRuntimeClear();onApply(compiled);setRuntime(null);
+          setMessage("PASS — indikator subset dihitung. Anda dapat membuka ⚙ Pengaturan.");
+          return;
+        }catch{/* Try extended engine for unsupported indicator syntax. */}
       }
-      if(report.issues.some(issue=>issue.severity==="BLOCKED")){
-        setMessage("INDICATOR NOT SUPPORTED — "+report.issues.length+" temuan kompatibilitas; tidak ada perhitungan palsu.");
-        return;
-      }
-      const compiled=compilePineSubset(source);
-      if(candles.length)runPineSubset(compiled,candles);
-      onApply(compiled);
-      setMessage("PASS — "+compiled.plots.length+" plot dihitung menggunakan subset Pine. "+
-        "Input, warna, dan ketebalan garis dapat diedit manual.");
+      const result=await executePineWorker(script,candles,combinedInputs);
+      setRuntime(result);onReset();onRuntimeApply(script,result,combinedInputs);
+      setMessage("PASS EKSPERIMENTAL — "+result.plots.length+" plot, "+
+        result.signals.length+" sinyal, "+result.observations+
+        " candle. Kesetaraan TradingView belum terverifikasi.");
     }catch(error){
-      setMessage("ERROR — "+(error instanceof Error?error.message:"Pine source validation failed"));
+      setMessage("TIDAK KOMPATIBEL / ERROR — "+
+        (error instanceof Error?error.message:"Pine execution failed")+
+        ". Tidak ada hasil backtest pengganti.");
+    }finally{setRunning(false)}
+  }
+  function handleSettingsApply(value:PineSettingsValue){
+    setShowSettings(false);setSource(value.source);setInputs(value.inputs);
+    setPlotStyles(value.styles);
+    if(runtime||!program){void analyzeAndApply(value.source,value.inputs);}
+    else{
+      try{
+        const compiled=compilePineSubset(value.source);
+        const numeric=Object.fromEntries(Object.entries(value.inputs).filter(([,v])=>typeof v==="number")) as Record<string,number>;
+        runPineSubset(compiled,candles,numeric);
+        onApply(compiled);onSourceApplied(value.source,value.inputs);
+        for(const [index,plot] of compiled.plots.entries()){
+          const style=value.styles[plot.title];
+          if(style)onPlotStyleChange(index,style);
+        }
+        for(const [key,v] of Object.entries(value.inputs)){
+          if(typeof v==="number"&&compiled.inputs.some(i=>i.key===key))onInputChange(key,v);
+        }
+        setMessage("Pengaturan indikator diperbarui.");
+      }catch{void analyzeAndApply(value.source,value.inputs)}
     }
   }
   function saveVersion(){
@@ -112,11 +156,9 @@ export default function PineEditor({candles,program,overrides,onApply,onReset,on
   }
   return <div>
     <h1>Pine Script — Editor Indikator & Strategi</h1>
-    <p className="pineNote">
-      <strong>Dua tingkat kompatibilitas:</strong> NTP dapat menjalankan subset indikator Pine (SMA/EMA/RSI/input.int/plot).
-      Kode <code>strategy(...)</code> berukuran besar dapat disimpan dan diperiksa, tetapi <strong>belum dapat dieksekusi menjadi backtest Pine asli</strong>.
-      Pemeriksaan kode tidak sama dengan kompilasi Pine di TradingView.
-    </p>
+    <p className="pineNote">NTP mendukung indikator subset dan mencoba kode <code>strategy()</code> melalui runtime Pine MIT eksperimental.
+    Input dapat diubah di ⚙ Pengaturan. Skrip yang belum kompatibel akan melaporkan error; hasil belum dijamin identik dengan TradingView.
+    Maksimal 5.000 candle per eksekusi Pine eksperimen. Tidak ada order sungguhan.</p>
     <p>Impor atau tempel Pine v5/v6. Batas sumber {fmt(MAX_PINE_SOURCE_CHARS)} karakter. Semua kode tetap bisa diedit manual.</p>
     <label>Kode Pine Script
       <textarea className="pineEditorSource" spellCheck={false} value={source}
@@ -126,7 +168,8 @@ export default function PineEditor({candles,program,overrides,onApply,onReset,on
       {characters>MAX_PINE_SOURCE_CHARS?" Melebihi batas aman; perkecil kode sebelum dianalisis.":""}
     </small>
     <div className="controls" style={{marginTop:12}}>
-      <button className="primary" type="button" onClick={analyzeAndApply}>Analisis & terapkan jika kompatibel</button>
+      <button className="primary" type="button" onClick={()=>void analyzeAndApply()} disabled={running}>{running?"Menguji Pine…":"Analisis & Jalankan Pine"}</button>
+      <button type="button" onClick={()=>setShowSettings(true)}>⚙ Pengaturan</button>
       <button type="button" onClick={saveVersion}>Simpan sumber/versi Pine</button>
       <button type="button" onClick={exportSource}>Ekspor .pine</button>
       <button type="button" onClick={()=>{
@@ -137,13 +180,33 @@ export default function PineEditor({candles,program,overrides,onApply,onReset,on
       </label>
     </div>
     <p className="message" role="status">{message}</p>
+    {showSettings&&<PineSettingsDialog source={source}
+       initialInputs={Object.fromEntries(inspectPineInputs(source).map(p=>[p.key,inputs[p.key]??p.defaultValue]))}
+       initialStyles={plotStyles}
+       plots={runtime?runtime.plots.map(p=>({name:p.name,color:p.color,width:p.width})):
+         program?program.plots.map(p=>({name:p.title,color:p.color,width:p.width})):[]}
+       onClose={()=>setShowSettings(false)} onApply={handleSettingsApply} isRunning={running}/>}
+    {runtime&&<div className="tradeBoxPanel">
+       <h3>{runtime.name} · Pine Runtime Eksperimental</h3>
+       <div className="metrics">
+         <div>Bar<strong>{runtime.observations}</strong></div>
+         <div>Sinyal<strong>{runtime.signals.length}</strong></div>
+         <div>Plot<strong>{runtime.plots.length}</strong></div>
+         {runtime.strategyMetrics&&<>
+           <div>Net Profit<strong>{runtime.strategyMetrics.netProfit.toLocaleString("id-ID")}</strong></div>
+           <div>Closed Trades<strong>{runtime.strategyMetrics.totalTrades}</strong></div>
+           <div>Win Rate<strong>{runtime.strategyMetrics.winRate.toFixed(2)}%</strong></div>
+         </>}
+       </div>
+       <small>{runtime.caveat}</small>
+     </div>}
     {audit&&<div className="tradeBoxPanel">
       <h3>Hasil audit Pine — {audit.title??"Tanpa judul"}</h3>
       <div className="metrics">
         <div>Jenis kode<strong>{audit.kind.toUpperCase()}</strong></div>
         <div>Versi Pine<strong>{audit.version??"—"}</strong></div>
         <div>Panjang<strong>{fmt(audit.characters)} karakter</strong></div>
-        <div>Status eksekusi<strong>{audit.kind==="strategy"?"BELUM DIDUKUNG":audit.executableInNtp?"Perlu validasi subset":"BELUM DIDUKUNG"}</strong></div>
+        <div>Status eksekusi<strong>{runtime?"RUNTIME EKSPERIMENTAL":audit.executableInNtp?"Subset":"PERLU UJI"}</strong></div>
       </div>
       <p><strong>{audit.summary}</strong></p>
       {audit.issues.length>0&&<>
@@ -153,7 +216,7 @@ export default function PineEditor({candles,program,overrides,onApply,onReset,on
             <td>{issue.line}</td><td>{issue.feature}</td><td>{issue.severity}</td><td>{issue.detail}</td>
           </tr>)}</tbody></table></div>
       </>}
-      {audit.kind==="strategy"&&<p className="pineNote">NTP tidak menghasilkan transaksi, TP/SL, rasio kemenangan, atau equity curve dari strategi ini sampai ada interpreter strategi yang benar-benar kompatibel dan teruji. Fitur backtest bawaan NTP adalah mesin terpisah.</p>}
+      {audit.kind==="strategy"&&<p className="pineNote">Strategi hanya dinyatakan berjalan jika runtime menghasilkan PASS. Laporan audit di atas menggunakan pemeriksa subset lama, bukan hasil mesin Pine eksperimen.</p>}
     </div>}
     {program&&<div className="tradeBoxPanel">
       <h3>Pengaturan manual: {program.name}</h3>
