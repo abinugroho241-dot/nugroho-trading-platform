@@ -285,9 +285,13 @@ export default function Workspace(){
   useEffect(()=>{
     if(!ready||archiveAutoStarted.current)return;
     archiveAutoStarted.current=true;
-    // Explicit chart-first diagnostic mode keeps the UI responsive without downloading the yearly archive.
-    if(typeof window!=="undefined"&&new URLSearchParams(window.location.search).get("autoHistory")==="off")return;
-    void loadAnnualGoldHistory();
+    // Prioritize the lightweight low-latency live chart on normal startup.
+    // Historical archives (~48 MB) are loaded only by explicit user action.
+    const mode=typeof window!=="undefined"
+      ?new URLSearchParams(window.location.search).get("autoHistory"):null;
+    if(mode==="off")return; // stable local browser test / manual mode
+    if(mode==="on"){void loadAnnualGoldHistory();return;}
+    void loadData(undefined,{asset:"commodity",symbol:"XAU/USD",interval:"1min",provider:"biquote"});
   },[ready]);
   const runBacktest=()=>executeResearch("basic"),optimize=()=>executeResearch("holdout"),runAdvancedTest=()=>executeResearch("advanced");
   function exportReport(){if(!series||(!result&&!advanced&&!optim&&!walk))return;const payload={version:"0.5.0",provider:series.provider,sourceUrl:series.provider==="sepaulresearch-ccby4"?"https://github.com/sepaulresearch/market-datasets":undefined,sourceLicense:series.provider==="sepaulresearch-ccby4"?"CC BY 4.0":undefined,asset:series.asset,symbol:series.symbol,interval:series.interval,from:researchFrom,to:researchTo,observations:researchCandles.length,dataAudit:historyAudit,baseline:result,advanced,holdout:optim,walkForward:walk,approval:"REQUIRED"};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="ntp-research-report.json";a.click();URL.revokeObjectURL(url)}
