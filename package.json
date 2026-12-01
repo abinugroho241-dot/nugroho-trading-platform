@@ -5,10 +5,11 @@
   "scripts": {
     "dev": "next dev",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "build": "npm test && next build",
+    "build": "npm test && npm run smoke:market && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run build"
+    "check": "npm run typecheck && npm run build",
+    "smoke:market": "node --experimental-strip-types scripts/market-smoke.mjs"
   },
   "dependencies": {
     "next": "16.4.6",
