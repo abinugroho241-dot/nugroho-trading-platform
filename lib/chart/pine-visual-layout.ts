@@ -9,11 +9,14 @@ const ok=(n:number|null):n is number=>n!==null&&Number.isFinite(n);
 export function layoutPineDrawings(
  drawings:PineDrawings,
  atTime:(time:number)=>number|null,
- atPrice:(price:number)=>number|null
+ atPrice:(price:number)=>number|null,
+ atLogical?:(barIndex:number)=>number|null
 ):PinePixelLayout{
+ const xCoord=(time:number,logicalIndex?:number)=>
+  logicalIndex!==undefined&&atLogical?atLogical(logicalIndex):atTime(time);
  const boxes:PineBoxPixel[]=[];
  for(const d of drawings.boxes.slice(-160)){
-  const x1=atTime(d.from),x2=atTime(d.to),y1=atPrice(d.top),y2=atPrice(d.bottom);
+  const x1=xCoord(d.from,d.fromIndex),x2=xCoord(d.to,d.toIndex),y1=atPrice(d.top),y2=atPrice(d.bottom);
   if(!ok(x1)||!ok(x2)||!ok(y1)||!ok(y2))continue;
   boxes.push({id:d.id,left:Math.min(x1,x2),top:Math.min(y1,y2),
     width:Math.max(3,Math.abs(x2-x1)),height:Math.max(3,Math.abs(y2-y1)),
@@ -21,7 +24,7 @@ export function layoutPineDrawings(
  }
  const lines:PineLinePixel[]=[];
  for(const d of drawings.lines.slice(-160)){
-  const x1=atTime(d.from),x2=atTime(d.to),y1=atPrice(d.startPrice),y2=atPrice(d.endPrice);
+  const x1=xCoord(d.from,d.fromIndex),x2=xCoord(d.to,d.toIndex),y1=atPrice(d.startPrice),y2=atPrice(d.endPrice);
   if(!ok(x1)||!ok(x2)||!ok(y1)||!ok(y2))continue;
   const dx=x2-x1,dy=y2-y1;
   lines.push({id:d.id,left:x1,top:y1,width:Math.max(minimum,Math.hypot(dx,dy)),
@@ -29,7 +32,7 @@ export function layoutPineDrawings(
  }
  const labels:PineLabelPixel[]=[];
  for(const d of drawings.labels.slice(-220)){
-  const x=atTime(d.at),y=atPrice(d.price);
+  const x=xCoord(d.at,d.atIndex),y=atPrice(d.price);
   if(!ok(x)||!ok(y))continue;
   labels.push({id:d.id,left:x,top:y,text:d.text,background:d.color,color:d.textColor,style:d.style});
  }
