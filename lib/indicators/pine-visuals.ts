@@ -9,7 +9,7 @@ export type PineDrawingLine={
 };
 export type PineDrawingLabel={
  id:number;at:number;atIndex?:number;price:number;text:string;
- color:string;textColor:string;style:string;
+ color:string;textColor:string;style:string;anchor?:"above"|"below";
 };
 export type PineCompletedTrade={
  id:string;direction:"long"|"short";entryTime:number;exitTime:number;
@@ -152,7 +152,7 @@ export function normalizePinePlotshapeLabels(
    if(output.some(x=>x.at===bar.time&&x.text===text))continue;
    output.push({id:output.length+10000,at:bar.time,atIndex:bar.index,price:price!,
      text,color:normalizeDrawingColor(s.color,"#334155"),textColor:"#ffffff",
-     style:cleanText(s.style,22)});
+     style:cleanText(s.style,22),anchor:above?"above":below?"below":undefined});
    if(output.length>=240)return output;
   }
  }

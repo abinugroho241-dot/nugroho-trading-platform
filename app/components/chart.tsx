@@ -299,10 +299,18 @@ export default function Chart({
      style={{left:line.left,top:line.top,width:line.width,
        transform:"rotate("+line.angle+"deg)",backgroundColor:line.color,
        height:line.stroke,opacity:line.style.includes("dotted")?.7:1}}/>)}
-   {!oscillator&&pinePixels.labels.map(label=><div key={"pine_label_"+label.id}
-     className="pineScriptLabel" data-pine-label={label.id}
-     style={{left:label.left,top:label.top,backgroundColor:label.background,
-       color:label.color}} title={label.text}>{label.text}</div>)}
+   {!oscillator&&pinePixels.labels.map(label=>{
+     const side=label.text.trim().toUpperCase()==="BUY"?"buy":label.text.trim().toUpperCase()==="SELL"?"sell":null;
+     const anchor=label.anchor??(side==="buy"?"below":side==="sell"?"above":undefined);
+     return <div key={"pine_label_"+label.id}
+       className={"pineScriptLabel"+(side?" pineSignalLabel "+side:"")+(anchor?" pineAnchor"+(anchor==="above"?"Above":"Below"):"")}
+       data-pine-label={label.id} data-pine-side={side??undefined}
+       style={{left:label.left,top:label.top,backgroundColor:label.background,color:label.color,
+         ...(side?{"--pine-signal-color":label.background} as React.CSSProperties:{})}}
+       title={side?label.text+" · Sinyal Pine (setup, bukan konfirmasi fill)":label.text}>
+       {side&&<i aria-hidden="true" className="pineSignalArrow"/>}{label.text}
+     </div>
+   })}
    {overlay}
    {pickMode&&pickPreview&&<div className="tradePickPreview" role="status"
      style={{top:Math.max(34,pickPreview.top)}}>⌖ {fmt(pickPreview.price)} · {language==="id"?"Klik untuk pilih":"Click to select"}</div>}

@@ -1,7 +1,7 @@
 import type {PineDrawings} from "../indicators/pine-visuals";
 export type PineBoxPixel={id:number;left:number;top:number;width:number;height:number;background:string;border:string;borderWidth:number;text:string};
 export type PineLinePixel={id:number;left:number;top:number;width:number;angle:number;color:string;stroke:number;style:string};
-export type PineLabelPixel={id:number;left:number;top:number;text:string;background:string;color:string;style:string};
+export type PineLabelPixel={id:number;left:number;top:number;text:string;background:string;color:string;style:string;anchor?:"above"|"below"};
 export type PineTradePixel={id:string;left:number;top:number;width:number;height:number;positive:boolean;profit:number;direction:"long"|"short"};
 export type PinePixelLayout={boxes:PineBoxPixel[];lines:PineLinePixel[];labels:PineLabelPixel[];trades:PineTradePixel[]};
 const minimum=0.001;
@@ -34,7 +34,7 @@ export function layoutPineDrawings(
  for(const d of drawings.labels.slice(-220)){
   const x=xCoord(d.at,d.atIndex),y=atPrice(d.price);
   if(!ok(x)||!ok(y))continue;
-  labels.push({id:d.id,left:x,top:y,text:d.text,background:d.color,color:d.textColor,style:d.style});
+  labels.push({id:d.id,left:x,top:y,text:d.text,background:d.color,color:d.textColor,style:d.style,anchor:d.anchor});
  }
  const trades:PineTradePixel[]=[];
  for(const d of drawings.trades.slice(-75)){

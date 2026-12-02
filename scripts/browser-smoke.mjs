@@ -191,6 +191,50 @@ if ta.crossunder(fastMA,slowMA)
   await page.getByText(/Plot: CCI · 121 candle/).waitFor({timeout:20000});
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("ntp-saved-backtest-v1")||"{}").choice==="native:CCI",null,{timeout:5000});
 
+  // Exercise named arguments from the reported Pine failure with authentic entry/exit logic.
+  await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
+  const bracketScript=[
+    '//@version=6',
+    'strategy("Named Bracket Visual Test",overlay=true)',
+    'var float ep=na',
+    'var float tp=na',
+    'var float sl=na',
+    'var int start=na',
+    'var box reward=na',
+    'var box risk=na',
+    'qty=1',
+    'if bar_index==95',
+    '    ep:=close',
+    '    tp:=close+1',
+    '    sl:=close-5',
+    '    start:=bar_index',
+    '    strategy.entry("BUY",strategy.long,qty=qty)',
+    'if strategy.position_size!=0 and strategy.position_size[1]==0',
+    '    reward:=box.new(left=start,top=tp,right=bar_index,bottom=ep,bgcolor=color.new(color.green,82))',
+    '    risk:=box.new(left=start,top=ep,right=bar_index,bottom=sl,bgcolor=color.new(color.red,82))',
+    'if strategy.position_size>0',
+    '    strategy.exit("BUY EXIT","BUY",stop=sl,limit=tp)',
+    '    if not na(reward)',
+    '        box.set_right(reward,bar_index)',
+    '    if not na(risk)',
+    '        box.set_right(risk,bar_index)',
+    'plotshape(bar_index==95,title="VALID BUY",text="BUY",location=location.belowbar,color=color.green)',
+    'plotshape(bar_index==105,title="VALID SELL",text="SELL",location=location.abovebar,color=color.red)'
+  ].join("\n");
+  await page.locator(".pineEditorSource").fill(bracketScript);
+  await page.getByRole("button",{name:"Analisis & Jalankan Pine"}).click();
+  await page.getByText(/PASS EKSPERIMENTAL|EKSEKUSI EKSPERIMENTAL DENGAN CATATAN/).waitFor({timeout:25000});
+  await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
+  await page.locator(".pineScriptBox").first().waitFor({timeout:15000});
+  assert.equal(await page.locator(".pineScriptBox").count(),2);
+  for(const side of ["buy","sell"]){
+    const label=page.locator(".pineSignalLabel."+side);
+    await label.waitFor();
+    assert.equal(await label.locator(".pineSignalArrow").count(),1);
+    const anchor=await label.getAttribute("class");
+    assert.ok(anchor.includes(side==="buy"?"pineAnchorBelow":"pineAnchorAbove"));
+  }
+
   // Native Pine drawing objects must appear on the actual chart, not merely in the worker.
   await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
   const drawingsScript=[

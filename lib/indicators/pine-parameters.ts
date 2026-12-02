@@ -166,3 +166,50 @@ export function bindPineInputIds(source:string):string{
  for(const insert of inserts.reverse())output=output.slice(0,insert.at)+insert.text+output.slice(insert.at);
  return output;
 }
+
+/**
+ * The upstream compiler emits named arguments as a JS options object.
+ * Its trading and drawing APIs instead take the required numeric values
+ * positionally. Lower only documented compatible argument signatures;
+ * leave the original saved Pine source unchanged.
+ */
+export function bindPineNamedRuntimeArgs(source:string):string{
+ const matcher=/\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:box\.new|strategy\.entry|strategy\.exit)\s*\(/g;
+ const replacements:{start:number;end:number;text:string}[]=[];
+ let match:RegExpExecArray|null;
+ while((match=matcher.exec(source))!==null){
+  if(match[0].startsWith("//")||match[0].startsWith('"')||match[0].startsWith("'"))continue;
+  const call=findCall(source,matcher.lastIndex-1);
+  if(!call)throw Error("PINE_CALL_UNTERMINATED");
+  const fn=match[0].slice(0,match[0].lastIndexOf("(")).trim();
+  const {named,positional}=namedAndPositional(call.text);
+  matcher.lastIndex=call.end;
+  if(!named.size)continue;
+  const names=fn==="box.new"?["left","top","right","bottom"]:fn==="strategy.entry"?["id","direction","qty","limit","stop"]:["id","from_entry","profit","loss","limit","stop"];
+  const args=Array.from(positional);
+  for(const [key,value] of named){
+   const index=names.indexOf(key);
+   if(index<0)continue;
+   if(args[index]!==undefined)throw Error("PINE_DUPLICATE_ARGUMENT: "+fn+"."+key);
+   args[index]=value;named.delete(key);
+  }
+  if(fn==="box.new"){
+   if(names.some((_,i)=>args[i]===undefined))throw Error("PINE_BOX_COORDINATES_MISSING");
+   if(args.length>4)throw Error("PINE_BOX_POSITIONAL_STYLE_UNSUPPORTED");
+   args.push(...Array.from(named,([k,v])=>k+"="+v));
+  }else{
+   if(named.size)throw Error("PINE_ORDER_ARGUMENT_UNSUPPORTED: "+fn+" "+[...named.keys()].join(","));
+   if(fn==="strategy.exit"&&args[4]!==undefined&&args[5]!==undefined){
+    // Both absolute exit levels override relative profit/loss values.
+    // Zero placeholders are ignored by the upstream API when absolute levels exist.
+    args[2]??="0";args[3]??="0";
+   }
+   if(Array.from({length:args.length},(_,i)=>args[i]).some(x=>x===undefined))
+    throw Error("PINE_ORDER_OPTIONAL_ARGUMENT_GAP: "+fn);
+  }
+  replacements.push({start:call.start+1,end:call.end-1,text:args.join(", ")});
+ }
+ let output=source;
+ for(const r of replacements.reverse())output=output.slice(0,r.start)+r.text+output.slice(r.end);
+ return output;
+}

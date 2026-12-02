@@ -1,5 +1,5 @@
 import {normalizePineTimestampLiterals,normalizePineRuntimeTimeAndHistory} from "./pine-compat.ts";
-import {bindPineInputIds} from "./pine-parameters.ts";
+import {bindPineInputIds,bindPineNamedRuntimeArgs} from "./pine-parameters.ts";
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
 import {normalizePineDrawings,normalizePinePlotshapeLabels,type PineDrawings} from "./pine-visuals.ts";
@@ -39,7 +39,7 @@ export function runPineRuntime(
     throw Error("NON_MONOTONIC_PINE_CANDLES");
   let stepMs=Infinity;
   for(let i=1;i<bars.length;i++)stepMs=Math.min(stepMs,(bars[i].time-bars[i-1].time)*1000);
-  const normalizedSource=bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineTimestampLiterals(source),stepMs));
+  const normalizedSource=bindPineNamedRuntimeArgs(bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineTimestampLiterals(source),stepMs)));
   const warnings:string[]=[];
   if(/\bprocess_orders_on_close\s*=\s*true\b/.test(source))warnings.push("process_orders_on_close: runtime MIT mengeksekusi order pada bar berikutnya; hasil tidak identik TradingView.");
   if(/\bstrategy\.closedtrades\.[A-Za-z_]\w*\s*\(/.test(source))warnings.push("Accessor strategy.closedtrades.* belum lengkap; tabel analyzer dalam Pine belum tervalidasi.");
