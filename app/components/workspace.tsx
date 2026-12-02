@@ -38,6 +38,9 @@ type Saved={id:string;name:string;formula:string;created:string};
 const fmt=(x:number|null|undefined,d=2)=>x===null||x===undefined?"—":Number(x).toLocaleString("id-ID",{maximumFractionDigits:d,minimumFractionDigits:d});
 export default function Workspace(){
   const [tab,setTab]=useState<typeof tabs[number]>("Market & Chart"),[dark,setDark]=useState(true);
+  const [railCollapsed,setRailCollapsed]=useState(false);
+  const [alertHealth,setAlertHealth]=useState<{emailConfigured:boolean;monitorActive:boolean;deliveryVerified:boolean}|null>(null);
+  useEffect(()=>{if(tab!=="Alerts")return;let active=true;setAlertHealth(null);fetch("/api/nhc-ese/email-status",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error("STATUS");const v=await r.json();if(active)setAlertHealth(v)}).catch(()=>{});return()=>{active=false}},[tab]);
   const [language,setLanguage]=useState<InterfaceLanguage>("id");
   const [chartTimezone,setChartTimezone]=useState<ChartTimezone>("Asia/Jakarta");
   const t=(id:string,en:string)=>language==="id"?id:en;
@@ -411,12 +414,16 @@ export default function Workspace(){
   const runWalk=()=>executeResearch("walk");
   function applyFormula(save=false){setLabMessage("");try{const values=evaluateFormula(JSON.parse(formula),candles);if(candles.length===0)throw Error("Muat data asli terlebih dahulu.");setCustomTrace({name:customName,values});setCustomActive(true);setDiagnosis(diagnoseFormula(JSON.parse(formula),candles));if(save)setVersions(v=>[...v,{id:crypto.randomUUID(),name:customName,formula,created:new Date().toISOString()}]);setLabMessage(save?"Formula tervalidasi dan versi baru tersimpan di perangkat.":"Formula dihitung; buka Market & Chart untuk melihat hasil.")}catch(e){setLabMessage(e instanceof Error?e.message:"Invalid formula")}}
   const summary=(r:Result)=><div className="metrics"><div>Return <strong>{fmt(r.totalReturnPct)}%</strong></div><div>Max drawdown <strong>{fmt(r.maxDrawdownPct)}%</strong></div><div>Win rate <strong>{fmt(r.winRatePct)}{r.winRatePct===null?"":"%"}</strong></div><div>Profit factor <strong>{fmt(r.profitFactor)}</strong></div><div>Closed trades <strong>{r.trades.length}</strong></div><div>Observasi <strong>{r.observations}</strong></div></div>;
-  return <main className={dark?"workspace":"workspace light"}>
+  const priorClose=allCandles.length>1?allCandles.at(-2)?.close:undefined;
+  const move=displayLast&&priorClose!==undefined?displayLast.close-priorClose:null;
+  const movePct=move!==null&&priorClose?100*move/priorClose:null;
+  const feedActive=Boolean(liveEnabled&&isBiquoteLive&&["LIVE_INDICATIVE","POLLING_INDICATIVE"].includes(live.state));
+  const navIcons:Record<string,string>={"Market & Chart":"▥","NHC ESE":"◈","Indicators":"ƒ","Pine Editor":"⌘","Backtesting":"↶","Optimization":"◇","Custom Lab":"＋","Alerts":"◉","Research Reports":"▤","Version History":"◷","System Settings":"⚙"};
+  const navLabel=(name:typeof tabs[number])=>name==="NHC ESE"?"NHC ESE":labelForTab(name,language);
+  return <main className={(dark?"workspace":"workspace light")+" ntp5"+(railCollapsed?" railCollapsed":"")}>
     <header className="appHeader">
-      <div className="brandBlock"><span className="brand">NTP <b>4.0</b></span>
-        <small>{t("Historical Storage Preview 1","Historical Storage Preview 1")}</small>
-      </div>
-      <div className="headerActions">
+      <div className="brandBlock"><span className="ntpMonogram" aria-hidden="true">N</span><div><span className="brand">NTP <b>5.0</b></span><small>PROFESSIONAL TRADING TERMINAL</small></div></div>
+      <div className="headerActions"><span className={"terminalStatus"+(feedActive?" connected":"")}><i/>{feedActive?"LIVE · INDICATIVE":series?liveStatusLabel:"DATA NOT LOADED"}</span><span className="terminalMode">RESEARCH / PREVIEW</span>
         <label className="compactControl">{t("Bahasa","Language")}
           <select aria-label="Language" value={language} onChange={e=>setLanguage(e.target.value as InterfaceLanguage)}>
             <option value="id">Bahasa Indonesia</option><option value="en">English</option>
@@ -427,42 +434,18 @@ export default function Workspace(){
         </button>
       </div>
     </header>
-    <nav className="navTabs" aria-label="Main navigation">
-      <button type="button" className={tab==="NHC ESE"?"active":""} onClick={()=>setTab("NHC ESE")}>NHC ESE · XAUUSD M1</button>
-      {mainTabs.map(name=><button key={name} type="button" className={tab===name?"active":""}
-        onClick={()=>setTab(name)}>{labelForTab(name,language)}</button>)}
-      <select aria-label={t("Menu lainnya","More menus")} className="moreMenu"
-        value={secondaryTabs.some(name=>name===tab) ? tab : ""}
-        onChange={e=>{if(e.target.value)setTab(e.target.value as typeof tabs[number])}}>
-        <option value="">{t("Lainnya","More")}</option>
-        {secondaryTabs.map(name=><option key={name} value={name}>{labelForTab(name,language)}</option>)}
-      </select>
-    </nav>
-    <div className="workspaceGrid">
-      <aside className="watchSidebar">
-        <div className="sidebarHeading"><h3>{t("Watchlist","Watchlist")}</h3>
-          <span className="watchCount">{watch.length}</span>
-        </div>
-        {watch.length===0?<p className="watchEmpty">{t("Klik ☆ pada simbol untuk menyimpannya.","Star ☆ a symbol to add it here.")}</p>:null}
-        <div className="watchItems">
-          {watch.map(key=>{
-            const parts=key.split(":");
-            return <div className="watchItem" key={key}>
-              <button type="button" className="watchSymbol" onClick={()=>pickStarred(key)}
-                title={t("Buka simbol","Open symbol")}>{parts[1]}</button>
-              <button type="button" className="watchRemove"
-                aria-label={t("Hapus dari watchlist","Remove from watchlist")}
-                title={t("Hapus bintang","Unstar")}
-                onClick={()=>setWatch(old=>old.filter(x=>x!==key))}>★</button>
-            </div>;
-          })}
-        </div>
-        <div className="watchHint">{t("Disimpan di browser ini.","Saved in this browser.")}</div>
-      </aside>
-    <section className="panel">
+    <div className="terminalShell">
+      <nav className="ntpRail" aria-label="Main navigation">
+        <button type="button" className="railToggle" onClick={()=>setRailCollapsed(v=>!v)} aria-expanded={!railCollapsed} title="Toggle navigation">☰ <span>WORKSPACE</span></button>
+        {(["Market & Chart","NHC ESE",...mainTabs.filter(n=>n!=="Market & Chart"),...secondaryTabs] as (typeof tabs[number])[]).map(name=><button key={name} type="button" title={navLabel(name)} className={tab===name?"active":""} aria-current={tab===name?"page":undefined} onClick={()=>setTab(name)}><i aria-hidden="true">{navIcons[name]}</i><span>{navLabel(name)}</span></button>)}
+        <div className="railBottom"><i/> <span>SIMULATION ONLY</span></div>
+      </nav>
+      <div className="workspaceGrid ntpDesk">
+        <section className="panel terminalMain">
+      <div className="terminalBreadcrumb"><span>WORKSPACE</span><span> / </span><strong>{navLabel(tab)}</strong><span className="terminalMode">{tab==="Market & Chart"?"MARKET TERMINAL":"RESEARCH LAB"}</span></div>
       {tab==="NHC ESE"&&<>
         <div className="sectionTitleRow"><div><h1>NHC Scalping V1.3 — Equity Stability Engine</h1><small>{t("Indikator native NTP · XAUUSD M1 · grafik historis otomatis","Native NTP indicator · XAUUSD M1 · automatic historical chart")}</small></div><a href="/nhc-ese/index.html" target="_blank" rel="noopener noreferrer">{t("Buka layar penuh","Open full screen")}</a></div>
-        <iframe title="NHC ESE — grafik, indikator dan backtesting" src="/nhc-ese/index.html?embed=1" style={{display:"block",width:"100%",height:"min(1500px, 150vh)",minHeight:640,border:"1px solid var(--border)",borderRadius:9,background:"#0c1421"}} allowFullScreen/>
+        <iframe title="NHC ESE — grafik, indikator dan backtesting" src="/nhc-ese/index.html?embed=1" style={{display:"block",width:"100%",height:"min(1650px, 175vh)",minHeight:640,border:"1px solid var(--border)",borderRadius:9,background:"#0c1421"}} allowFullScreen/>
       </>}
       {tab==="Market & Chart"&&<><div className="pineActiveToolbar"><span>NHC Scalping V1.3 ESE · XAUUSD M1</span><button type="button" onClick={()=>setTab("NHC ESE")}>{t("Lihat indikator & grafik","View indicator & chart")}</button></div><form className="controls" onSubmit={loadData}><label>{t("Pasar","Market")}<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>{t("Simbol","Symbol")}<input value={symbol}
           onChange={e=>setSymbol(e.target.value)} placeholder="XAU/USD · EUR/USD · BBCA"/></label>
@@ -508,11 +491,13 @@ export default function Workspace(){
         <small> Perkiraan celah tidak menghitung kalender perdagangan spesifik; weekend dan hari libur bukan otomatis data hilang. Data satu tahun harus diverifikasi dari rentang, asal, dan kualitasnya.</small>
       </div>}
       </details>
-      <div className="quote"><h1>{series?.symbol??symbol.toUpperCase()}</h1><strong>{fmt(displayLast?.close,series?.asset==="forex"?5:2)}</strong><small>{last?formatChartTimestamp(live.tickTime??last.date,chartTimezone,language,"full")+
+      <div className="quote"><h1>{series?.symbol??symbol.toUpperCase()}</h1><strong>{fmt(displayLast?.close,series?.asset==="forex"?5:2)}</strong>{move!==null&&<span className={"priceChange "+(move>=0?"up":"down")}>{move>=0?"+":""}{fmt(move,series?.asset==="forex"?5:2)} ({movePct===null?"—":(movePct>=0?"+":"")+fmt(movePct)+"%"}) <small>vs prior close</small></span>}<small>{last?formatChartTimestamp(live.tickTime??last.date,chartTimezone,language,"full")+
          " · "+labels[series!.interval]+" · "+series?.provider:"Belum ada harga"}</small></div>
       <div className="controls"><label>{t("Grafik","Chart")}<select value={kind} onChange={e=>setKind(e.target.value as typeof kind)}><option value="candles">Candlestick</option><option value="line">Line</option><option value="bar">Bar</option><option value="area">Area</option></select></label><label className="inline"><input type="checkbox" checked={volume} onChange={e=>setVolume(e.target.checked)}/> {t("Volume","Volume")}</label><button onClick={()=>setTab("Indicators")}>{t("Indikator","Indicators")} ({selected.length})</button><button type="button" onClick={()=>setTab("Pine Editor")}>Pine Editor{pineProgram?" ✓":""}</button></div>
+      <div className="ohlcStrip">{(["open","high","low","close"] as const).map((field,i)=><span key={field}><b>{"OHLC"[i]}</b> {fmt(displayLast?.[field],series?.asset==="forex"?5:2)}</span>)}<span className="ohlcLast">{displayLast?"LAST LOADED BAR":"WAITING FOR DATA"}</span></div>
+      <details className="dataDetails terminalDraw"><summary>{t("Alat posisi & risk/reward","Position & risk/reward tools")}</summary>
       <TradeBoxControls box={tradeBox} lastClose={displayLast?.close??null} picking={pickTradePrice}
-        onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/>
+        onChange={v=>{setTradeBox(v);if(!v)setPickTradePrice(null)}} onPick={setPickTradePrice}/></details>
       {(pineProgram||runtimePine)&&<div className="pineActiveToolbar">
         <span>◈ {pineProgram?.name??runtimePine?.name}
           {runtimePine&&<small> · Pine eksperimen {runtimePine.observations} bar
@@ -754,14 +739,25 @@ export default function Workspace(){
         </details>
       </>}
       {tab==="Optimization"&&<><h1>Optimization Lab</h1><p>Empat kandidat SMA; pemilihan hanya berdasarkan data training 70%, lalu evaluasi pada holdout 30% yang tidak digunakan untuk seleksi. Walk-forward menggunakan jendela train/test kronologis yang menyesuaikan ukuran dataset.</p><div className="controls"><button className="primary" disabled={!series||series.interval!=="1d"} onClick={optimize}>Jalankan holdout</button><button disabled={!series||series.interval!=="1d"} onClick={runWalk}>Walk-forward</button></div><p className="message">{strategyMessage}</p>{optim&&<><p>Split {optim.splitDate} · Train {optim.trainObservations} · Holdout {optim.testObservations}</p><h3>Candidate {optim.candidate.fast}/{optim.candidate.slow}</h3>{summary(optim.candidate)}<h3>Baseline {optim.baseline.fast}/{optim.baseline.slow}</h3>{summary(optim.baseline)}<p>APPROVAL REQUIRED — hasil tidak diterapkan otomatis. Kinerja historis bukan jaminan masa depan.</p></>}{walk&&<><h3>Walk-forward: {walk.folds.length} folds</h3><div className="metrics"><div>Candidate mean <strong>{fmt(walk.candidateMeanPct)}%</strong></div><div>Baseline mean <strong>{fmt(walk.baselineMeanPct)}%</strong></div></div><div className="tableWrap"><table><thead><tr><th>Train</th><th>Test</th><th>Parameters</th><th>Candidate</th><th>Baseline</th></tr></thead><tbody>{walk.folds.map((v,i)=><tr key={i}><td>{v.trainingStart} – {v.trainingEnd}</td><td>{v.testStart} – {v.testEnd}</td><td>{v.fast}/{v.slow}</td><td>{fmt(v.candidateReturnPct)}%</td><td>{fmt(v.baselineReturnPct)}%</td></tr>)}</tbody></table></div><p>{walk.limitation} • APPROVAL REQUIRED</p></>}</>}
-      {tab==="Alerts"&&<><h1>Alerts Center</h1><div className="tradeBoxPanel"><h3>NTP Signal Alert Engine — Email</h3><p>Modul pengirim Resend tersedia. Monitoring cloud dan pengiriman aktual belum aktif.</p><a href="/api/nhc-ese/email-status" target="_blank" rel="noreferrer">Periksa kesiapan konfigurasi email</a></div><p>Evaluasi berdasarkan candle terakhir yang sudah dimuat, bukan monitoring real-time atau notifikasi terjadwal.</p><div className="controls"><label>Condition<select value={alertType} onChange={e=>setAlertType(e.target.value as "above"|"below")}><option value="above">Close above</option><option value="below">Close below</option></select></label><label>Price<input type="number" min="0" step="any" value={alertPrice} onChange={e=>setAlertPrice(e.target.value)}/></label><button className="primary" disabled={!last} onClick={()=>{const p=Number(alertPrice);if(!last||!Number.isFinite(p)||p<=0){setAlertReport("Invalid threshold");return}const hit=alertType==="above"?last.close>p:last.close<p;setAlertReport((hit?"TRIGGERED":"NOT TRIGGERED")+" • "+last.date+" • "+series?.symbol)}}>Check condition</button></div><p>{alertReport}</p></>}{tab==="Research Reports"&&<><h1>Research Reports</h1><p>Ekspor hasil yang benar-benar dihitung beserta tanggal, sumber, biaya dan status persetujuan. Tidak ada pengiriman data eksternal.</p><button className="primary" disabled={!series||(!result&&!advanced&&!optim&&!walk)} onClick={exportReport}>Download JSON report</button></>}{tab==="System Settings"&&<><h1>System Settings</h1><div className="cards"><article>Preview authentication<p>Vercel Authentication</p></article><article>Market provider<p>{series?"CONNECTED (last request)":"NOT CONNECTED"}</p></article><article>Historical Storage 4.0<p>{historyCatalog.length} dataset lokal · cloud NOT CONNECTED</p></article><article>Direct OpenAI API<p>NOT CONNECTED</p></article><article>ChatGPT research connector<p>Read-only research endpoints prepared and tested</p></article><article>Live trading<p>DISABLED</p></article></div><small>Production release requires independent owner authentication, provider credentials and approval.</small></>}{tab==="Version History"&&<><h1>Version History</h1><p>Versi formula tidak ditimpa. Penyimpanan lokal untuk Preview, belum database cloud.</p>{versions.map((v,i)=><article key={v.id}><strong>{v.name} · v{i+1}</strong><p>{new Date(v.created).toLocaleString("id-ID")}</p><button onClick={()=>{setFormula(v.formula);setCustomName(v.name);setTab("Custom Lab")}}>Buka versi</button></article>)}{!versions.length&&<p>Belum ada versi tersimpan.</p>}</>}
-    </section></div>
+      {tab==="Alerts"&&<><h1>Alerts Center</h1><div className="metrics"><div>Server email<strong>{alertHealth?alertHealth.emailConfigured?"CONFIGURED":"NOT CONNECTED":"UNVERIFIED"}</strong></div><div>Live monitor<strong>{alertHealth?.monitorActive?"ACTIVE":"NOT ACTIVE"}</strong></div><div>Server delivery<strong>{alertHealth?.deliveryVerified?"VERIFIED":"UNVERIFIED"}</strong></div></div><div className="tradeBoxPanel"><h3>NTP Signal Alert Engine — Email</h3><p>Pengiriman uji melalui ChatGPT Gmail bukan koneksi pengiriman server NTP. Sinyal live otomatis belum aktif; tidak ada email palsu atau status pengiriman yang direkayasa.</p><a href="/api/nhc-ese/email-status" target="_blank" rel="noreferrer">Periksa kesiapan konfigurasi email</a></div><p>Evaluasi berdasarkan candle terakhir yang sudah dimuat, bukan monitoring real-time atau notifikasi terjadwal.</p><div className="controls"><label>Condition<select value={alertType} onChange={e=>setAlertType(e.target.value as "above"|"below")}><option value="above">Close above</option><option value="below">Close below</option></select></label><label>Price<input type="number" min="0" step="any" value={alertPrice} onChange={e=>setAlertPrice(e.target.value)}/></label><button className="primary" disabled={!last} onClick={()=>{const p=Number(alertPrice);if(!last||!Number.isFinite(p)||p<=0){setAlertReport("Invalid threshold");return}const hit=alertType==="above"?last.close>p:last.close<p;setAlertReport((hit?"TRIGGERED":"NOT TRIGGERED")+" • "+last.date+" • "+series?.symbol)}}>Check condition</button></div><p>{alertReport}</p></>}{tab==="Research Reports"&&<><h1>Research Reports</h1><p>Ekspor hasil yang benar-benar dihitung beserta tanggal, sumber, biaya dan status persetujuan. Tidak ada pengiriman data eksternal.</p><button className="primary" disabled={!series||(!result&&!advanced&&!optim&&!walk)} onClick={exportReport}>Download JSON report</button></>}{tab==="System Settings"&&<><h1>System Settings</h1><div className="cards"><article>Preview authentication<p>Vercel Authentication</p></article><article>Market provider<p>{series?"CONNECTED (last request)":"NOT CONNECTED"}</p></article><article>Historical Storage 4.0<p>{historyCatalog.length} dataset lokal · cloud NOT CONNECTED</p></article><article>Direct OpenAI API<p>NOT CONNECTED</p></article><article>ChatGPT research connector<p>Read-only research endpoints prepared and tested</p></article><article>Live trading<p>DISABLED</p></article></div><small>Production release requires independent owner authentication, provider credentials and approval.</small></>}{tab==="Version History"&&<><h1>Version History</h1><p>Versi formula tidak ditimpa. Penyimpanan lokal untuk Preview, belum database cloud.</p>{versions.map((v,i)=><article key={v.id}><strong>{v.name} · v{i+1}</strong><p>{new Date(v.created).toLocaleString("id-ID")}</p><button onClick={()=>{setFormula(v.formula);setCustomName(v.name);setTab("Custom Lab")}}>Buka versi</button></article>)}{!versions.length&&<p>Belum ada versi tersimpan.</p>}</>}
+    </section>
+    <aside className="watchSidebar terminalInspector">
+      <div className="sidebarHeading"><h3>WATCHLIST</h3><span className="watchCount">{watch.length}</span></div>
+      <div className="watchHead"><span>SYMBOL</span><span>LAST / Δ</span></div>
+      {watch.length===0&&<p className="watchEmpty">{t("Klik ☆ di grafik untuk menambah favorit.","Star a symbol to add a favorite.")}</p>}
+      <div className="watchItems">{watch.map(key=>{const [a,s,x]=key.split(":");const current=series?.asset===a&&series?.symbol===s&&(series.exchange??"")===(x??"");return <div className={"watchItem"+(current?" current":"")} key={key}><button type="button" className="watchSymbol" onClick={()=>pickStarred(key)}><b>{s}</b><span className="watchPrice">{current?fmt(displayLast?.close,series?.asset==="forex"?5:2):"—"}<small className={current&&movePct!==null?(movePct>=0?"up":"down"):""}>{current&&movePct!==null?fmt(movePct)+"%":"—"}</small></span></button><button type="button" className="watchRemove" title="Remove favorite" onClick={()=>setWatch(old=>old.filter(x=>x!==key))}>★</button></div>})}</div>
+      <div className="watchHint">{t("Harga hanya untuk instrumen yang dimuat; Δ terhadap penutupan candle sebelumnya.","Quotes only for loaded instrument; Δ vs prior candle close.")}</div>
+      <div className="inspectorSection"><h3>INSTRUMENT</h3><strong className="inspectorSymbol">{series?.symbol??symbol.toUpperCase()}</strong><div className="inspectorQuote">{fmt(displayLast?.close,series?.asset==="forex"?5:2)}</div><dl><dt>Timeframe</dt><dd>{labels[series?.interval??timeframe]}</dd><dt>Provider</dt><dd>{series?.provider??"—"}</dd><dt>Confirmed bars</dt><dd>{allCandles.length.toLocaleString("id-ID")}</dd><dt>Feed</dt><dd>{feedActive?"LIVE":series?liveStatusLabel:"—"}</dd></dl></div>
+      <div className="inspectorSection"><h3>ACTIVE INDICATORS</h3><div className="indicatorPills">{selected.map(id=><button type="button" key={id} title={"Disable "+id} onClick={()=>setSelected(v=>v.filter(n=>n!==id))}><i style={{background:indicatorColors[id]??"#5baafc"}}/>{id} {indicatorPeriods[id]??period} ×</button>)}{pineActive&&<span className="pill">Pine</span>}{!selected.length&&!pineActive&&<small>—</small>}</div><button type="button" className="inspectorAction" onClick={()=>setTab("Indicators")}>＋ {t("Kelola indikator","Manage indicators")}</button></div>
+      <div className="inspectorSection"><h3>NHC ESE · V1.3</h3><small>Historical research engine</small><dl><dt>Market</dt><dd>XAUUSD M1</dd><dt>Risk / reward</dt><dd>1 : 1.5</dd><dt>TP / SL</dt><dd>750 / 500</dd><dt>Live signal</dt><dd className="amber">NOT ACTIVE</dd></dl><button type="button" className="primary inspectorAction" onClick={()=>setTab("NHC ESE")}>{t("Buka analisis ESE","Open ESE analysis")}</button></div>
+      <div className="inspectorSection"><h3>RESEARCH & ALERTS</h3><button type="button" className="inspectorAction" onClick={()=>setTab("Backtesting")}>↶ Backtesting</button><button type="button" className="inspectorAction" onClick={()=>setTab("Alerts")}>◉ Alerts Center</button></div>
+    </aside></div></div>
     {pineSettingsOpen&&<PineSettingsDialog source={pineSource}
       initialInputs={pineInputValues} initialStyles={pineStyleOverrides}
       plots={runtimePine?runtimePine.plots.map(p=>({name:p.name,color:p.color,width:p.width})):
         pineProgram?pineProgram.plots.map(p=>({name:p.title,color:p.color,width:p.width})):[]}
       onClose={()=>setPineSettingsOpen(false)} onApply={value=>void applyPineSettings(value)}
       isRunning={pineRunning}/>}
-    <footer>NTP 3.0 · {t("Hanya riset dan simulasi. Tidak mengeksekusi transaksi.","Research and simulation only. No live orders.")}</footer>
+    <footer className="terminalFooter"><span>NTP 5.0 · PREVIEW</span><span>{series?.symbol??symbol} · {labels[series?.interval??timeframe]} · {chartTimezone}</span><span> {t("Hanya riset dan simulasi. Tidak mengeksekusi transaksi.","Research and simulation only. No live orders.")}</span></footer>
   </main>
 }
