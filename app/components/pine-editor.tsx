@@ -95,9 +95,9 @@ export default function PineEditor({
       }
       const result=await executePineWorker(script,candles,combinedInputs);
       setRuntime(result);onReset();onRuntimeApply(script,result,combinedInputs,overrideStyles);
-      setMessage("PASS EKSPERIMENTAL — "+result.plots.length+" plot, "+
+      setMessage((result.warnings?.length?"EKSEKUSI EKSPERIMENTAL DENGAN CATATAN — ":"PASS EKSPERIMENTAL — ")+result.plots.length+" plot, "+
         result.signals.length+" sinyal, "+result.observations+
-        " candle. Kesetaraan TradingView belum terverifikasi.");
+        " candle. Kesetaraan TradingView belum terverifikasi."+(report.kind==="strategy"&&!result.signals.length?" Tidak ada order tercatat.":""));
     }catch(error){
       setMessage("TIDAK KOMPATIBEL / ERROR — "+
         (error instanceof Error?error.message:"Pine execution failed")+
@@ -209,6 +209,7 @@ export default function PineEditor({
            <div>Win Rate<strong>{runtime.strategyMetrics.winRate.toFixed(2)}%</strong></div>
          </>}
        </div>
+       {!!runtime.warnings?.length&&<details className="dataDetails" open><summary>Catatan kompatibilitas ({runtime.warnings.length})</summary>{runtime.warnings.map((v,i)=><p key={i}>{v}</p>)}</details>}
        <small>{runtime.caveat}</small>
      </div>}
     {audit&&!runtime&&<div className="tradeBoxPanel">

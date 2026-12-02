@@ -148,3 +148,21 @@ export function updatePineProperty(source:string,key:string,value:string):string
   const next=re.test(arg.text)?arg.text.replace(re,key+"="+value):arg.text+", "+key+"="+value;
   return source.slice(0,arg.start+1)+next+source.slice(arg.end-1);
 }
+
+export function bindPineInputIds(source:string):string{
+ const matcher=/\b([A-Za-z_]\w*)\s*=\s*input\.(int|float|bool|string|color|time)\s*\(/g;
+ const inserts:{at:number;text:string}[]=[];
+ let match:RegExpExecArray|null;
+ while((match=matcher.exec(source))!==null){
+  const prefix=source.slice(source.lastIndexOf("\n",match.index)+1,match.index).trimStart();
+  if(prefix.startsWith("//"))continue;
+  const call=findCall(source,matcher.lastIndex-1);
+  if(!call)continue;
+  const {named}=namedAndPositional(call.text);
+  if(!named.has("id"))inserts.push({at:call.end-1,text:', id="'+match[1]+'"'});
+  matcher.lastIndex=call.end;
+ }
+ let output=source;
+ for(const insert of inserts.reverse())output=output.slice(0,insert.at)+insert.text+output.slice(insert.at);
+ return output;
+}

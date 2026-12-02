@@ -1,5 +1,5 @@
-import {normalizePineTimestampLiterals} from "./pine-compat.ts";
-import {inspectPineInputs} from "./pine-parameters.ts";
+import {normalizePineTimestampLiterals,normalizePineRuntimeTimeAndHistory} from "./pine-compat.ts";
+import {bindPineInputIds} from "./pine-parameters.ts";
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
 import {normalizePineDrawings,normalizePinePlotshapeLabels,type PineDrawings} from "./pine-visuals.ts";
@@ -11,6 +11,7 @@ export type RuntimePineResult={
   strategyMetrics?:{netProfit:number;winRate:number;profitFactor:number;maxDrawdown:number;totalTrades:number};
   observations:number;
   drawings:PineDrawings;
+  warnings?:string[];
   caveat:string;
 };
 const colors:Record<string,string>={aqua:"#22d3ee",orange:"#f97316",green:"#22c55e",
@@ -36,14 +37,27 @@ export function runPineRuntime(
   });
   for(let i=1;i<bars.length;i++)if(bars[i].time<=bars[i-1].time)
     throw Error("NON_MONOTONIC_PINE_CANDLES");
-  const normalizedSource=normalizePineTimestampLiterals(source);
-  // Runtime input IDs are titles; UI input keys are Pine variable names.
-  // Duplicate titles are not remapped ambiguously.
-  const fields=inspectPineInputs(source),runtimeInputs:Record<string,number|string|boolean>={...inputs};
-  for(const p of fields)if(fields.filter(f=>f.title===p.title).length===1&&inputs[p.key]!==undefined)runtimeInputs[p.title]=inputs[p.key];
+  let stepMs=Infinity;
+  for(let i=1;i<bars.length;i++)stepMs=Math.min(stepMs,(bars[i].time-bars[i-1].time)*1000);
+  const normalizedSource=bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineTimestampLiterals(source),stepMs));
+  const warnings:string[]=[];
+  if(/\bprocess_orders_on_close\s*=\s*true\b/.test(source))warnings.push("process_orders_on_close: runtime MIT mengeksekusi order pada bar berikutnya; hasil tidak identik TradingView.");
+  if(/\bstrategy\.closedtrades\.[A-Za-z_]\w*\s*\(/.test(source))warnings.push("Accessor strategy.closedtrades.* belum lengkap; tabel analyzer dalam Pine belum tervalidasi.");
+  if(/\binitial_capital\s*=/.test(source))warnings.push("Runtime MIT menggunakan modal internal; properti modal Pine belum terverifikasi.");
   const validation=PineScriptRunner.validate(normalizedSource);
   if(!validation.valid)throw Error("PINE_COMPILATION: "+validation.errors.slice(0,4).join(" | ").slice(0,900));
-  const result=PineScriptRunner.run(normalizedSource,bars,runtimeInputs);
+  // Upstream may log rather than throw a per-bar error. Capture reported errors in
+  // this synchronous, isolated calculation, then restore the original logger.
+  const originalError=console.error;
+  let result:ReturnType<typeof PineScriptRunner.run>;
+  try{
+    console.error=(...args:unknown[])=>{
+      if(typeof args[0]==="string"&&/^\[Bar \d+ Error\]/.test(args[0])){
+        if(warnings.length<12)warnings.push(args.map(v=>v instanceof Error?v.message:String(v)).join(" ").slice(0,300));
+      }else originalError(...args);
+    };
+    result=PineScriptRunner.run(normalizedSource,bars,inputs);
+  }finally{console.error=originalError}
   if(!result.success)throw Error("PINE_RUNTIME: "+result.errors.slice(0,4).join(" | ").slice(0,900));
   const index=new Map(bars.map((b,i)=>[b.time,i]));
   const plots=(result.plots??[]).slice(0,12).map((p,indexNum)=>{
@@ -82,7 +96,7 @@ export function runPineRuntime(
   }
   return {
     name:result.strategyName||"Pine",
-    plots,signals,strategyMetrics:metrics,observations:bars.length,drawings,
+    plots,signals,strategyMetrics:metrics,observations:bars.length,drawings,warnings,
     caveat:"Experimental MIT Pine execution. Not TradingView parity. Research only; 5,000-bar limit, historical data source and broker assumptions differ."
   };
 }

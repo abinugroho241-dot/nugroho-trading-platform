@@ -7,7 +7,15 @@ export type SavedIndicator=
 export const LIBRARY_KEY="ntp-indicator-library-v1";
 export function readIndicatorLibrary():SavedIndicator[]{
  try{
- const stored=JSON.parse(localStorage.getItem(LIBRARY_KEY)||"[]");
+ const raw=localStorage.getItem(LIBRARY_KEY);
+ if(raw===null){
+  const old=JSON.parse(localStorage.getItem("ntp-pine-versions-v1")||"[]");
+  if(Array.isArray(old)){
+   const migrated:SavedIndicator[]=old.filter(v=>v&&typeof v.source==="string"&&v.source.length<=200000&&typeof v.id==="string"&&typeof v.name==="string").slice(0,25).map(v=>({id:v.id,name:v.name,kind:"pine",source:v.source,inputs:{},styles:{},created:v.created??""}));
+   localStorage.setItem(LIBRARY_KEY,JSON.stringify(migrated));return migrated;
+  }
+ }
+ const stored=JSON.parse(raw||"[]");
  return Array.isArray(stored)?stored.filter(x=>x&&typeof x.id==="string"&&typeof x.name==="string"&&
   (x.kind==="builtin"||x.kind==="pine"&&typeof x.source==="string"&&x.source.length<=200000)).slice(0,40):[];
  }catch{return []}

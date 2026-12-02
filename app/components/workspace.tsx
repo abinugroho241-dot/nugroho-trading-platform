@@ -48,6 +48,7 @@ export default function Workspace(){
   const [pineActive,setPineActive]=useState(false);
   const [customActive,setCustomActive]=useState(false);
   const restoreRef=useRef(false);
+  const restoreHistoryView=useRef<{offset:number;jump:string}|null>(null);
   const [pineProgram,setPineProgram]=useState<PineProgram|null>(null);
   const [pineOverrides,setPineOverrides]=useState<Record<string,number>>({});
   const [pineSource,setPineSource]=useState(DEFAULT_PINE);
@@ -83,6 +84,7 @@ export default function Workspace(){
     const saved=JSON.parse(localStorage.getItem("ntp-workspace-v2")||"null");
     if(saved&&typeof saved==="object"){
       restoreRef.current=true;
+      restoreHistoryView.current={offset:Number.isFinite(saved.viewOffset)?Math.max(0,saved.viewOffset):0,jump:typeof saved.chartJumpDate==="string"?saved.chartJumpDate:""};
       if(tabs.includes(saved.tab))setTab(saved.tab);
       if(typeof saved.dark==="boolean")setDark(saved.dark);
       if(["stock","forex","commodity"].includes(saved.asset))setAsset(saved.asset);
@@ -146,9 +148,6 @@ export default function Workspace(){
     localStorage.setItem("ntp-indicator-colors-v1",JSON.stringify(indicatorColors));
     localStorage.setItem("ntp-tradeboxes-v1",JSON.stringify(savedTradeBoxes));
   }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,savedTradeBoxes,language,chartTimezone,ready]);
-  useEffect(()=>{if(ready){try{
-    localStorage.setItem("ntp-workspace-v2",JSON.stringify({tab,dark,asset,symbol,timeframe,exchange,provider,liveEnabled,kind,volume,selected,pineSource,pineInputs:pineInputValues,pineStyles:pineStyleOverrides,pineActive,formula,customName,customActive,startDate,endDate,historyYear,rule,direction,fast,slow,period,fee,slippage,allocation,stop,target,spread}));
-  }catch{setLibraryMessage("Penyimpanan browser penuh; ekspor Pine untuk cadangan.")}}},[ready,tab,dark,asset,symbol,timeframe,exchange,provider,liveEnabled,kind,volume,selected,pineSource,pineInputValues,pineStyleOverrides,pineActive,formula,customName,customActive,startDate,endDate,historyYear,rule,direction,fast,slow,period,fee,slippage,allocation,stop,target,spread]);
   function saveIndicator(item:SavedIndicator){
     const next=upsertIndicator(library,item);
     try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(next));setLibrary(next);setLibraryMessage(item.name+" tersimpan. Tersedia di Backtesting.")}
@@ -175,7 +174,10 @@ export default function Workspace(){
   useEffect(()=>{if(ready&&series)void writeWorkspaceSeries(series).catch(()=>{})},[ready,series]);
   const allCandles=useMemo(()=>series?.candles??[],[series]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
-  useEffect(()=>{setViewOffset(0);setChartJumpDate("")},[series]);
+  useEffect(()=>{if(!series)return;if(restoreHistoryView.current){setViewOffset(Math.min(restoreHistoryView.current.offset,Math.max(0,series.candles.length-1)));setChartJumpDate(restoreHistoryView.current.jump);restoreHistoryView.current=null}else{setViewOffset(0);setChartJumpDate("")}},[series]);
+  useEffect(()=>{if(ready){try{
+    localStorage.setItem("ntp-workspace-v2",JSON.stringify({tab,dark,asset,symbol,timeframe,exchange,provider,liveEnabled,kind,volume,selected,pineSource,pineInputs:pineInputValues,pineStyles:pineStyleOverrides,pineActive,formula,customName,customActive,startDate,endDate,historyYear,viewOffset,chartJumpDate,rule,direction,fast,slow,period,fee,slippage,allocation,stop,target,spread}));
+  }catch{setLibraryMessage("Penyimpanan browser penuh; ekspor Pine untuk cadangan.")}}},[ready,tab,dark,asset,symbol,timeframe,exchange,provider,liveEnabled,kind,volume,selected,pineSource,pineInputValues,pineStyleOverrides,pineActive,formula,customName,customActive,startDate,endDate,historyYear,viewOffset,chartJumpDate,rule,direction,fast,slow,period,fee,slippage,allocation,stop,target,spread]);
   const chartEnd=Math.max(0,allCandles.length-viewOffset);
   const chartStart=Math.max(0,chartEnd-2500);
   const candles=useMemo(()=>allCandles.slice(chartStart,chartEnd),[allCandles,chartStart,chartEnd]);
@@ -235,8 +237,8 @@ export default function Workspace(){
       const result=await executePineWorker(value.source,candles,value.inputs);
       setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);
       setPineProgram(null);setPineActive(true);
-      setPineMessage("Pine dijalankan dalam mode eksperimental. Uji kesesuaian hasil sebelum trading.");
-    }catch(e){setPineMessage("Pine error: "+(e instanceof Error?e.message:"Tidak kompatibel"))}
+      setPineMessage("Pine eksperimental · "+result.signals.length+" order tercatat."+(result.warnings?.length?" "+result.warnings.join(" | "):" Uji kesesuaian hasil sebelum trading."));
+    }catch(e){setRuntimePine(null);setPineProgram(null);setRuntimeWindowKey("");setPineMessage("Pine error: "+(e instanceof Error?e.message:"Tidak kompatibel"))}
     finally{setPineRunning(false)}
   }
   // Reload only calculation/data; keep the selected layout and active Pine configuration.
@@ -479,6 +481,7 @@ export default function Workspace(){
           setRuntimeWindowKey("");setPineMessage("");}} title="Hapus indikator">✕</button>
       </div>}
       {libraryMessage&&<p className="message">{libraryMessage}</p>}
+      {!!currentRuntime?.warnings?.length&&<details className="dataDetails"><summary>Catatan kompatibilitas Pine ({currentRuntime.warnings.length})</summary>{currentRuntime.warnings.map((v,i)=><p key={i}>{v}</p>)}</details>}
       {pineMessage&&<p className="message">{pineMessage}</p>}
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
@@ -553,7 +556,7 @@ export default function Workspace(){
           setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);setPineProgram(null);
           setPineStyleOverrides(styles);setPineActive(true);
         }}
-        onRuntimeClear={()=>{setRuntimePine(null);setRuntimeWindowKey("")}}
+        onRuntimeClear={()=>{setPineActive(false);setRuntimePine(null);setRuntimeWindowKey("")}}
         onApply={program=>{
           setPineProgram(program);setPineActive(true);setRuntimePine(null);setRuntimeWindowKey("");
           setPineOverrides(Object.fromEntries(program.inputs.map(i=>[i.key,i.value])))

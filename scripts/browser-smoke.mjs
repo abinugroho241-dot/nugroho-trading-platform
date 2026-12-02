@@ -171,13 +171,24 @@ if ta.crossunder(fastMA,slowMA)
     strategy.close("Long")`;
   await page.locator(".pineEditorSource").fill(strategy);
   await page.getByRole("button",{name:"Analisis & Jalankan Pine"}).click();
-  try{await page.getByText(/PASS EKSPERIMENTAL/).waitFor({timeout:20000});}
+  try{await page.getByText(/EKSEKUSI EKSPERIMENTAL DENGAN CATATAN|PASS EKSPERIMENTAL/).waitFor({timeout:20000});}
   catch{
     const errors=await page.locator(".message").allInnerTexts();
     throw Error("Pine browser strategy runtime: "+errors.join(" | "));
   }
   await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
   await page.locator(".pineActiveToolbar").waitFor({timeout:15000});
+
+  // Save the active strategy, then run it from Backtesting using its own rules.
+  await page.locator(".pineActiveToolbar").getByRole("button",{name:"Simpan indikator"}).click();
+  await page.locator(".navTabs button").filter({hasText:/Backtest/}).click();
+  const savedSelector=page.getByRole("combobox",{name:"Saved backtest indicator"});
+  await savedSelector.selectOption({label:"EMA Cross Demo"});
+  await page.getByRole("button",{name:"Backtest indikator terpilih"}).click();
+  await page.getByText(/EMA Cross Demo · 121 candle · Eksperimental/).waitFor({timeout:25000});
+  await savedSelector.selectOption("native:CCI");
+  await page.getByRole("button",{name:"Backtest indikator terpilih"}).click();
+  await page.getByText(/Plot: CCI · 121 candle/).waitFor({timeout:20000});
 
   // Native Pine drawing objects must appear on the actual chart, not merely in the worker.
   await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
@@ -200,6 +211,21 @@ if ta.crossunder(fastMA,slowMA)
   assert.equal(await page.locator(".pineScriptLabel").first().textContent(),"CHoCH");
   assert.equal(await page.locator(".pineRealizedTrade").count(),0,
     "Do not invent trades or TP/SL from an indicator with no positions");
+
+  // Persist chart state and calculate the active Pine again after a real page reload.
+  await page.locator(".pineActiveToolbar").getByRole("button",{name:"Simpan indikator"}).click();
+  await page.locator(".themeButton").click();
+  await page.locator(".workspace.light").waitFor();
+  await page.evaluate(()=>history.replaceState(null,"","/"));
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator(".workspace.light").waitFor({timeout:15000});
+  await page.locator(".pineScriptBox").waitFor({timeout:25000});
+  assert.equal(await page.locator(".pineScriptLabel").first().textContent(),"CHoCH");
+  assert.ok(await page.locator(".tradeLine.entry").count()>0,"manual Entry did not survive reload");
+  assert.match(await page.locator(".pineActiveToolbar").innerText(),/BOS\/CHoCH Native Drawings/);
+  await page.locator(".navTabs button").filter({hasText:/Backtest/}).click();
+  assert.equal(await page.getByRole("combobox",{name:"Saved backtest indicator"}).inputValue(),"native:CCI");
+  assert.ok((await page.getByRole("combobox",{name:"Saved backtest indicator"}).innerText()).includes("EMA Cross Demo"));
 
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
   console.log("BROWSER_SMOKE_PASS: draggable Entry, live tick clock, manual settings, fullscreen, Pine strategy and native box label line chart overlays");

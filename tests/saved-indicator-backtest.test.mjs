@@ -32,3 +32,30 @@ test("date filter literal and group constants in supplied Pine style",()=>{
  assert.equal(p.defaultValue,Date.parse("2024-12-31T17:00:00Z"));
  assert.match(normalizePineTimestampLiterals(script),new RegExp(String(p.defaultValue)));
 });
+
+test("runtime matches Pine date filter in milliseconds and previous position state",async()=>{
+ const {runPineRuntime}=await import("../lib/indicators/pine-runtime-adapter.ts");
+ const script=[
+  '//@version=6',
+  'strategy("Date and position history",overlay=true)',
+  'startDate=input.time(timestamp("01 Jan 2025 00:00 +0700"),"Start")',
+  'endDate=input.time(timestamp("31 Dec 2025 23:59 +0700"),"End")',
+  'inDateRange=time>=startDate and time<=endDate',
+  'canTrade=strategy.position_size==0 and strategy.position_size[1]==0 and inDateRange',
+  'plot(time,title="Pine time")',
+  'if bar_index==7 and canTrade',
+  '    strategy.entry("BUY",strategy.long,qty=1)',
+  'if bar_index==20',
+  '    strategy.close("BUY")'
+ ].join("\n");
+ const r=runPineRuntime(script,candles,{});
+ assert.equal(r.plots[0].values[0],Date.parse(candles[0].date));
+ assert.ok(r.signals.some(s=>s.type==="BUY"),"date-gated actual BUY was not executed");
+ assert.ok(r.strategyMetrics.totalTrades>=1,"expected a real closed trade");
+});
+test("different variables with identical input title remain independently editable",async()=>{
+ const {runPineRuntime}=await import("../lib/indicators/pine-runtime-adapter.ts");
+ const script=['//@version=6','indicator("Duplicate titles",overlay=true)','a=input.int(2,"Period")','b=input.int(3,"Period")','plot(a,title="A")','plot(b,title="B")'].join("\n");
+ const r=runPineRuntime(script,candles,{a:11,b:27});
+ assert.equal(r.plots[0].values[0],11);assert.equal(r.plots[1].values[0],27);
+});
