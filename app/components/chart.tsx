@@ -28,12 +28,12 @@ type ChartProps={
   onTradePriceChange?:(field:"entry"|"takeProfit"|"stopLoss",price:number)=>void;
   timezone?:ChartTimezone;language?:InterfaceLanguage;
   interval?:Interval;liveTickTime?:string;liveStatus?:string;liveTickAgeMs?:number;
-  pineSignals?:RuntimePineSignal[];pineDrawings?:PineDrawings;
+  pineSignals?:RuntimePineSignal[];pineDrawings?:PineDrawings;layoutKey?:string;
 };
 export default function Chart({
   candles,traces,kind="candles",dark=true,volume=false,oscillator=false,live,
   tradeBox,onPickPrice,pickPriceEnabled=false,onTradePriceChange,timezone="Asia/Jakarta",language="id",
-  interval="1min",liveTickTime,liveStatus,liveTickAgeMs,pineSignals=EMPTY_PINE_SIGNALS,pineDrawings=EMPTY_PINE_DRAWINGS
+  interval="1min",liveTickTime,liveStatus,liveTickAgeMs,pineSignals=EMPTY_PINE_SIGNALS,pineDrawings=EMPTY_PINE_DRAWINGS,layoutKey
 }:ChartProps){
  const container=useRef<HTMLDivElement>(null),frame=useRef<HTMLDivElement>(null),update=useRef<((c:Candle)=>void)|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[hoverTime,setHoverTime]=useState<string|null>(null);
@@ -195,15 +195,27 @@ export default function Chart({
   if(candles.length>120)chart.timeScale().setVisibleLogicalRange({
     from:candles.length-120,to:candles.length-1+5
   });
+  const storeKey=layoutKey&&!oscillator?"ntp-chart-range-v1:"+layoutKey:null;
+  if(storeKey&&candles.length)try{
+    const v=JSON.parse(localStorage.getItem(storeKey)||"null");
+    if(v&&Number.isFinite(v.from)&&Number.isFinite(v.to)&&v.to>v.from&&v.to-v.from<100000)
+      chart.timeScale().setVisibleLogicalRange({from:candles.length-1+v.from,to:candles.length-1+v.to});
+  }catch{}
+  const saveRange=()=>{
+    if(!storeKey||!candles.length)return;
+    const r=chart.timeScale().getVisibleLogicalRange();
+    if(r)try{localStorage.setItem(storeKey,JSON.stringify({from:r.from-(candles.length-1),to:r.to-(candles.length-1)}))}catch{}
+  };
+  chart.timeScale().subscribeVisibleLogicalRangeChange(saveRange);
   recompute();
   return()=>{
-    observer.disconnect();chart.timeScale().unsubscribeVisibleLogicalRangeChange(recompute);
+    observer.disconnect();chart.timeScale().unsubscribeVisibleLogicalRangeChange(saveRange);chart.timeScale().unsubscribeVisibleLogicalRangeChange(recompute);
     window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",end);
     window.removeEventListener("pointercancel",cancel);window.removeEventListener("blur",end);
     draggingRef.current=null;
     recomputeRef.current=()=>{};chartRef.current=null;toYRef.current=null;fromYRef.current=null;update.current=null;chart.remove();
   };
- },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight,pineSignals]);
+ },[candles,traces,kind,dark,volume,oscillator,timezone,language,chartHeight,pineSignals,layoutKey]);
  useLayoutEffect(()=>{
    if(live&&update.current&&(!candles.length||Date.parse(live.date)>=Date.parse(candles.at(-1)!.date))){
      update.current(live);

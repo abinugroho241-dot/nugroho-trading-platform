@@ -1,4 +1,5 @@
-export type PineParameterType="int"|"float"|"bool"|"string"|"color";
+import {pineTimestampLiteral} from "./pine-compat.ts";
+export type PineParameterType="int"|"float"|"bool"|"string"|"color"|"time";
 export type PineParameter={
   key:string;type:PineParameterType;title:string;group:string;
   defaultValue:number|boolean|string;
@@ -74,7 +75,9 @@ function color(value:string):string|undefined{
 export function inspectPineInputs(source:string):PineParameter[]{
   if(source.length>200000)throw Error("INPUT_SOURCE_TOO_LARGE");
   const result:PineParameter[]=[];
-  const matcher=/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*input\.(int|float|bool|string|color)\s*\(/g;
+  const groups=new Map<string,string>();
+  for(const m of source.matchAll(/^\s*(?:string\s+)?([A-Za-z_]\w*)\s*=\s*("([^"\n]*)"|'([^'\n]*)')\s*(?:\/\/[^\n]*)?$/gm))groups.set(m[1],m[3]??m[4]);
+  const matcher=/\b([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*input\.(int|float|bool|string|color|time)\s*\(/g;
   let match:RegExpExecArray|null;
   while((match=matcher.exec(source))!==null){
     if(result.length>=120)break;
@@ -88,11 +91,13 @@ export function inspectPineInputs(source:string):PineParameter[]{
     const defaultValue:typeValue=type==="bool"
       ?(raw==="true"?true:raw==="false"?false:undefined)
       :type==="int"||type==="float"?numeric(raw)
+      :type==="time"?pineTimestampLiteral(raw??"")??numeric(raw)
       :type==="color"?color(raw??"")
       :quoted(raw??"")??undefined;
     if(defaultValue===undefined)continue;
     const title=quoted(named.get("title")??positional[1]??"")??key;
-    const group=quoted(named.get("group")??"")??"General";
+    const rawGroup=named.get("group")??"";
+    const group=quoted(rawGroup)??groups.get(rawGroup)??"General";
     const inline=quoted(named.get("inline")??"")??undefined;
     const min=numeric(named.get("minval")),max=numeric(named.get("maxval"));
     const step=numeric(named.get("step"));

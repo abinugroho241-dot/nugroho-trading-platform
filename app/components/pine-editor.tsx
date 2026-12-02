@@ -21,13 +21,15 @@ type Props={
   onRuntimeApply:(source:string,result:RuntimePineResult,inputs:Record<string,number|string|boolean>,styles:Record<string,PineStyle>)=>void;
   onRuntimeClear:()=>void;
   onSourceApplied:(source:string,inputs:Record<string,number|string|boolean>)=>void;
+  activeSource:string;activeInputs:Record<string,number|string|boolean>;activeStyles:Record<string,PineStyle>;
+  onSaveIndicator:(source:string,inputs:Record<string,number|string|boolean>,styles:Record<string,PineStyle>,name?:string)=>void;
 };
 const EDITOR_KEY="ntp-pine-editor-v1",VERSIONS_KEY="ntp-pine-versions-v1";
 const fmt=(n:number)=>n.toLocaleString("id-ID");
 
 export default function PineEditor({
   candles,program,overrides,onApply,onReset,onInputChange,onPlotStyleChange,
-  onRuntimeApply,onRuntimeClear,onSourceApplied
+  onRuntimeApply,onRuntimeClear,onSourceApplied,activeSource,activeInputs,activeStyles,onSaveIndicator
 }:Props){
   const [source,setSource]=useState(DEFAULT_PINE);
   const [message,setMessage]=useState("Pine v5/v6: analisis strategi atau terapkan indikator subset.");
@@ -44,6 +46,8 @@ export default function PineEditor({
       const prior=localStorage.getItem(EDITOR_KEY);
       const saved=localStorage.getItem(VERSIONS_KEY);
       if(prior!==null)setSource(prior);
+      else setSource(activeSource);
+      if(prior===activeSource||prior===null){setInputs(activeInputs);setPlotStyles(activeStyles)}
       if(saved){
         const parsed=JSON.parse(saved);
         if(Array.isArray(parsed))setVersions(parsed.filter(v=>v&&typeof v.source==="string"&&typeof v.name==="string").slice(0,25));
@@ -136,6 +140,7 @@ export default function PineEditor({
         setMessage("PERINGATAN — kapasitas browser tidak cukup untuk menyimpan semua versi. Gunakan ekspor .pine.");
         return;
       }
+      onSaveIndicator(source,inputs,plotStyles,version.name);
       setMessage("SOURCE SAVED — "+version.name+" disimpan di browser. "+
         (report.kind==="strategy"?"Ini belum berarti strategi dieksekusi atau dibacktest.":"Klik Analisis & terapkan untuk indikator yang kompatibel."));
     }catch(error){setMessage("ERROR — "+(error instanceof Error?error.message:"Unable to save Pine"))}
@@ -176,7 +181,7 @@ export default function PineEditor({
     <div className="controls" style={{marginTop:12}}>
       <button className="primary" type="button" onClick={()=>void analyzeAndApply()} disabled={running}>{running?"Menguji Pine…":"Analisis & Jalankan Pine"}</button>
       <button type="button" onClick={()=>setShowSettings(true)}>⚙ Pengaturan</button>
-      <button type="button" onClick={saveVersion}>Simpan sumber/versi Pine</button>
+      <button type="button" onClick={saveVersion}>Simpan indikator / strategi</button>
       <button type="button" onClick={exportSource}>Ekspor .pine</button>
       <button type="button" onClick={()=>{
         setSource(DEFAULT_PINE);setAudit(null);setMessage("Contoh indikator Pine v6 dipulihkan di editor.");

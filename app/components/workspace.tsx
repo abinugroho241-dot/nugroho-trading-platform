@@ -2,6 +2,8 @@
 import {useState,useMemo,useEffect,useRef} from "react";
 import Chart,{type Trace} from "./chart";
 import PineEditor from "./pine-editor";
+import SavedBacktest from "./saved-backtest";
+import {LIBRARY_KEY,readIndicatorLibrary,upsertIndicator,type SavedIndicator} from "../../lib/indicators/saved-library";
 import PineSettingsDialog,{type PineStyle,type PineSettingsValue} from "./pine-settings-dialog";
 import {compilePineSubset,DEFAULT_PINE} from "../../lib/indicators/pine-subset";
 import {executePineWorker} from "../../lib/indicators/pine-worker-client";
@@ -19,7 +21,7 @@ import {backtest,evaluateCandidates,type Result} from "../../lib/strategy/backte
 import type {HistoricalSeries,AssetClass,Interval,Candle} from "../../lib/market/types";
 import {useLiveMarket} from "./use-live-market";
 import {auditHistory} from "../../lib/market/history-audit";
-import {readResearchDay,writeResearchDay} from "../../lib/market/research-cache";
+import {readResearchDay,writeResearchDay,readWorkspaceSeries,writeWorkspaceSeries} from "../../lib/market/research-cache";
 import {intervals,exchanges} from "../../lib/market/catalog";
 import {chartTimezones,formatChartTimestamp,type ChartTimezone,type InterfaceLanguage} from "../../lib/chart/time";
 import {labelForTab,mainTabs,secondaryTabs} from "../../lib/ui/i18n";
@@ -41,6 +43,11 @@ export default function Workspace(){
   const [kind,setKind]=useState<"candles"|"line"|"bar"|"area">("candles"),[volume,setVolume]=useState(true),[selected,setSelected]=useState<IndicatorId[]>(["SMA","EMA"]),[period,setPeriod]=useState(14);
   const [indicatorPeriods,setIndicatorPeriods]=useState<Partial<Record<IndicatorId,number>>>({SMA:20,EMA:9,RSI:14,BB:20});
   const [indicatorColors,setIndicatorColors]=useState<Partial<Record<IndicatorId,string>>>({SMA:"#fbbf24",EMA:"#38bdf8",RSI:"#a78bfa"});
+  const [library,setLibrary]=useState<SavedIndicator[]>([]);
+  const [libraryMessage,setLibraryMessage]=useState("");
+  const [pineActive,setPineActive]=useState(false);
+  const [customActive,setCustomActive]=useState(false);
+  const restoreRef=useRef(false);
   const [pineProgram,setPineProgram]=useState<PineProgram|null>(null);
   const [pineOverrides,setPineOverrides]=useState<Record<string,number>>({});
   const [pineSource,setPineSource]=useState(DEFAULT_PINE);
@@ -72,6 +79,36 @@ export default function Workspace(){
   const [advanced,setAdvanced]=useState<ReturnType<typeof runAdvanced>|null>(null),[direction,setDirection]=useState<StrategyConfig["direction"]>("LONG"),[rule,setRule]=useState<StrategyConfig["rule"]>("SMA_CROSS"),[allocation,setAllocation]=useState(50),[stop,setStop]=useState(2),[target,setTarget]=useState(4),[spread,setSpread]=useState(2);
   const [alertPrice,setAlertPrice]=useState(""),[alertType,setAlertType]=useState<"above"|"below">("above"),[alertReport,setAlertReport]=useState("");
   useEffect(()=>{try{
+    setLibrary(readIndicatorLibrary());
+    const saved=JSON.parse(localStorage.getItem("ntp-workspace-v2")||"null");
+    if(saved&&typeof saved==="object"){
+      restoreRef.current=true;
+      if(tabs.includes(saved.tab))setTab(saved.tab);
+      if(typeof saved.dark==="boolean")setDark(saved.dark);
+      if(["stock","forex","commodity"].includes(saved.asset))setAsset(saved.asset);
+      if(typeof saved.symbol==="string"&&saved.symbol.length<=60)setSymbol(saved.symbol);
+      if(saved.timeframe in labels)setTimeframe(saved.timeframe);
+      if(typeof saved.exchange==="string")setExchange(saved.exchange);
+      if(typeof saved.provider==="string")setProvider(saved.provider);
+      if(typeof saved.liveEnabled==="boolean")setLiveEnabled(saved.liveEnabled);
+      if(["candles","line","bar","area"].includes(saved.kind))setKind(saved.kind);
+      if(typeof saved.volume==="boolean")setVolume(saved.volume);
+      if(Array.isArray(saved.selected))setSelected(saved.selected.filter((id:unknown)=>registry.some(r=>r[0]===id)));
+      if(typeof saved.pineSource==="string"&&saved.pineSource.length<=200000){
+        setPineSource(saved.pineSource);setPineInputValues(saved.pineInputs??{});
+        setPineStyleOverrides(saved.pineStyles??{});setPineActive(saved.pineActive===true);
+        setPineOverrides(Object.fromEntries(Object.entries(saved.pineInputs??{}).filter(([,v])=>typeof v==="number")) as Record<string,number>);
+      }
+      if(typeof saved.formula==="string"&&saved.formula.length<=20000){setFormula(saved.formula);setCustomName(saved.customName??"Custom");setCustomActive(saved.customActive===true)}
+      if(typeof saved.startDate==="string")setStartDate(saved.startDate);
+      if(typeof saved.endDate==="string")setEndDate(saved.endDate);
+      if(Number.isInteger(saved.historyYear)&&saved.historyYear>=2021&&saved.historyYear<=2025)setHistoryYear(saved.historyYear);
+      if(indicatorRules.some(r=>r.id===saved.rule))setRule(saved.rule);
+      if(["LONG","SHORT","BOTH"].includes(saved.direction))setDirection(saved.direction);
+      for(const [key,setter] of Object.entries({fast:setFast,slow:setSlow,period:setPeriod,fee:setFee,slippage:setSlippage,allocation:setAllocation,stop:setStop,target:setTarget,spread:setSpread})){
+        if(typeof saved[key]==="number"&&Number.isFinite(saved[key]))setter(saved[key]);
+      }
+    }
     const w=localStorage.getItem("ntp-starred-v2"),v=localStorage.getItem("ntp-formulas-v1");
     const savedLanguage=localStorage.getItem("ntp-ui-lang-v1");
     const savedZone=localStorage.getItem("ntp-chart-tz-v1");
@@ -109,6 +146,17 @@ export default function Workspace(){
     localStorage.setItem("ntp-indicator-colors-v1",JSON.stringify(indicatorColors));
     localStorage.setItem("ntp-tradeboxes-v1",JSON.stringify(savedTradeBoxes));
   }catch{}}},[watch,versions,indicatorPeriods,indicatorColors,savedTradeBoxes,language,chartTimezone,ready]);
+  useEffect(()=>{if(ready){try{
+    localStorage.setItem("ntp-workspace-v2",JSON.stringify({tab,dark,asset,symbol,timeframe,exchange,provider,liveEnabled,kind,volume,selected,pineSource,pineInputs:pineInputValues,pineStyles:pineStyleOverrides,pineActive,formula,customName,customActive,startDate,endDate,historyYear,rule,direction,fast,slow,period,fee,slippage,allocation,stop,target,spread}));
+  }catch{setLibraryMessage("Penyimpanan browser penuh; ekspor Pine untuk cadangan.")}}},[ready,tab,dark,asset,symbol,timeframe,exchange,provider,liveEnabled,kind,volume,selected,pineSource,pineInputValues,pineStyleOverrides,pineActive,formula,customName,customActive,startDate,endDate,historyYear,rule,direction,fast,slow,period,fee,slippage,allocation,stop,target,spread]);
+  function saveIndicator(item:SavedIndicator){
+    const next=upsertIndicator(library,item);
+    try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(next));setLibrary(next);setLibraryMessage(item.name+" tersimpan. Tersedia di Backtesting.")}
+    catch{setLibraryMessage("Gagal menyimpan: kapasitas browser tidak cukup.")}
+  }
+  function savePine(source:string,inputs:Record<string,number|string|boolean>,styles:Record<string,PineStyle>,name?:string){
+    saveIndicator({id:crypto.randomUUID(),kind:"pine",name:name??source.match(/(?:indicator|strategy)\s*\(\s*"([^"]+)"/)?.[1]??"Pine",source,inputs,styles,created:new Date().toISOString()});
+  }
   const starKey=asset+":"+symbol.trim().toUpperCase()+
     (asset==="stock"&&exchange?":"+exchange:"");
   const starred=watch.includes(starKey);
@@ -124,6 +172,7 @@ export default function Workspace(){
     setTab("Market & Chart");
     void loadData(undefined,{asset:nextAsset,symbol:itemSymbol,interval:timeframe,provider:"",exchange:itemExchange??""});
   }
+  useEffect(()=>{if(ready&&series)void writeWorkspaceSeries(series).catch(()=>{})},[ready,series]);
   const allCandles=useMemo(()=>series?.candles??[],[series]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
   useEffect(()=>{setViewOffset(0);setChartJumpDate("")},[series]);
@@ -171,13 +220,13 @@ export default function Workspace(){
     setPineInputValues(value.inputs);setPineStyleOverrides(value.styles);
     setPineMessage("");
     if(!candles.length)return;
-    if(pineProgram&&!runtimePine){
+    if(!runtimePine){
       try{
         const compiled=compilePineSubset(value.source);
         const numbers=Object.fromEntries(Object.entries(value.inputs)
           .filter(([,val])=>typeof val==="number")) as Record<string,number>;
         runPineSubset(compiled,candles,numbers);
-        setPineProgram(compiled);setPineOverrides(numbers);
+        setPineProgram(compiled);setPineOverrides(numbers);setPineActive(true);
         setPineMessage("Pengaturan Pine diperbarui.");return;
       }catch{/* fallback to validated independent runtime */}
     }
@@ -185,11 +234,25 @@ export default function Workspace(){
     try{
       const result=await executePineWorker(value.source,candles,value.inputs);
       setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);
-      setPineProgram(null);
+      setPineProgram(null);setPineActive(true);
       setPineMessage("Pine dijalankan dalam mode eksperimental. Uji kesesuaian hasil sebelum trading.");
     }catch(e){setPineMessage("Pine error: "+(e instanceof Error?e.message:"Tidak kompatibel"))}
     finally{setPineRunning(false)}
   }
+  // Reload only calculation/data; keep the selected layout and active Pine configuration.
+  const restoredPineKey=useRef("");
+  useEffect(()=>{
+    if(!ready||!pineActive||!candles.length||pineProgram||runtimeWindowKey===pineWindowKey||pineRunning)return;
+    const key=pineWindowKey+"|"+pineSource+"|"+JSON.stringify(pineInputValues);
+    if(restoredPineKey.current===key)return;
+    restoredPineKey.current=key;
+    void applyPineSettings({source:pineSource,inputs:pineInputValues,styles:pineStyleOverrides});
+  },[ready,pineActive,pineWindowKey,pineSource,pineInputValues,pineProgram,runtimeWindowKey,pineRunning]);
+  useEffect(()=>{
+    if(!ready||!customActive||!candles.length)return;
+    try{setCustomTrace({name:customName,values:evaluateFormula(JSON.parse(formula),candles)})}
+    catch{setCustomTrace(null)}
+  },[ready,customActive,customName,formula,candles]);
   const last=allCandles.at(-1),displayLast=liveEnabled?live.candle??last:last;
   function useClickedTradePrice(price:number){
     if(!pickTradePrice||!tradeBox)return;
@@ -201,7 +264,7 @@ export default function Workspace(){
   }
   const researchFrom=researchCandles[0]?.date,researchTo=researchCandles.at(-1)?.date;
   function equityChart(equity:{date:string;value:number}[]){const step=Math.max(1,Math.ceil(equity.length/2000));const indices=Array.from({length:Math.ceil(equity.length/step)},(_,i)=>i*step);if(indices.at(-1)!==equity.length-1)indices.push(equity.length-1);return {candles:indices.map(i=>researchCandles[i]).filter(Boolean),traces:[{name:"Equity",values:indices.map(i=>equity[i]?.value??null)}]}}
-  async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string;exchange?:string}){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);setStartDate("");setEndDate("");setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&(requested.exchange??exchange)?{exchange:requested.exchange??exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");setSeries(j.data);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange(override.exchange??"");setProvider(override.provider);setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
+  async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string;exchange?:string},restore=false){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);if(!restore){setStartDate("");setEndDate("");}setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&(requested.exchange??exchange)?{exchange:requested.exchange??exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");setSeries(j.data);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange(override.exchange??"");setProvider(override.provider);if(!restore)setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
   async function importHistory(fileList:FileList|null){
     if(!fileList?.length||busy||researchBusy)return;
     const files=Array.from(fileList);
@@ -291,12 +354,23 @@ export default function Workspace(){
       ?new URLSearchParams(window.location.search).get("autoHistory"):null;
     if(mode==="off")return; // stable local browser test / manual mode
     if(mode==="on"){void loadAnnualGoldHistory();return;}
+    if(restoreRef.current){
+      void (async()=>{
+        try{
+          const cached=await readWorkspaceSeries();
+          if(cached&&cached.asset===asset&&cached.symbol===symbol&&cached.interval===timeframe&&cached.provider!=="biquote"){
+            setSeries(cached);setMessage("Workspace dipulihkan · "+cached.provider);return;
+          }
+        }catch{/* restore provider request below */}
+        void loadData(undefined,{asset,symbol,interval:timeframe,provider,exchange},true);
+      })();return;
+    }
     void loadData(undefined,{asset:"commodity",symbol:"XAU/USD",interval:"1min",provider:"biquote"});
   },[ready]);
   const runBacktest=()=>executeResearch("basic"),optimize=()=>executeResearch("holdout"),runAdvancedTest=()=>executeResearch("advanced");
   function exportReport(){if(!series||(!result&&!advanced&&!optim&&!walk))return;const payload={version:"0.5.0",provider:series.provider,sourceUrl:series.provider==="sepaulresearch-ccby4"?"https://github.com/sepaulresearch/market-datasets":undefined,sourceLicense:series.provider==="sepaulresearch-ccby4"?"CC BY 4.0":undefined,asset:series.asset,symbol:series.symbol,interval:series.interval,from:researchFrom,to:researchTo,observations:researchCandles.length,dataAudit:historyAudit,baseline:result,advanced,holdout:optim,walkForward:walk,approval:"REQUIRED"};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="ntp-research-report.json";a.click();URL.revokeObjectURL(url)}
   const runWalk=()=>executeResearch("walk");
-  function applyFormula(save=false){setLabMessage("");try{const values=evaluateFormula(JSON.parse(formula),candles);if(candles.length===0)throw Error("Muat data asli terlebih dahulu.");setCustomTrace({name:customName,values});setDiagnosis(diagnoseFormula(JSON.parse(formula),candles));if(save)setVersions(v=>[...v,{id:crypto.randomUUID(),name:customName,formula,created:new Date().toISOString()}]);setLabMessage(save?"Formula tervalidasi dan versi baru tersimpan di perangkat.":"Formula dihitung; buka Market & Chart untuk melihat hasil.")}catch(e){setLabMessage(e instanceof Error?e.message:"Invalid formula")}}
+  function applyFormula(save=false){setLabMessage("");try{const values=evaluateFormula(JSON.parse(formula),candles);if(candles.length===0)throw Error("Muat data asli terlebih dahulu.");setCustomTrace({name:customName,values});setCustomActive(true);setDiagnosis(diagnoseFormula(JSON.parse(formula),candles));if(save)setVersions(v=>[...v,{id:crypto.randomUUID(),name:customName,formula,created:new Date().toISOString()}]);setLabMessage(save?"Formula tervalidasi dan versi baru tersimpan di perangkat.":"Formula dihitung; buka Market & Chart untuk melihat hasil.")}catch(e){setLabMessage(e instanceof Error?e.message:"Invalid formula")}}
   const summary=(r:Result)=><div className="metrics"><div>Return <strong>{fmt(r.totalReturnPct)}%</strong></div><div>Max drawdown <strong>{fmt(r.maxDrawdownPct)}%</strong></div><div>Win rate <strong>{fmt(r.winRatePct)}{r.winRatePct===null?"":"%"}</strong></div><div>Profit factor <strong>{fmt(r.profitFactor)}</strong></div><div>Closed trades <strong>{r.trades.length}</strong></div><div>Observasi <strong>{r.observations}</strong></div></div>;
   return <main className={dark?"workspace":"workspace light"}>
     <header className="appHeader">
@@ -400,9 +474,11 @@ export default function Workspace(){
         <button type="button" onClick={()=>setPineSettingsOpen(true)} title="Pengaturan indikator">
           ⚙ {t("Pengaturan","Settings")}
         </button>
-        <button type="button" onClick={()=>{setPineProgram(null);setRuntimePine(null);
+        <button type="button" onClick={()=>savePine(pineSource,pineInputValues,pineStyleOverrides)}>Simpan indikator</button>
+        <button type="button" onClick={()=>{setPineActive(false);setPineProgram(null);setRuntimePine(null);
           setRuntimeWindowKey("");setPineMessage("");}} title="Hapus indikator">✕</button>
       </div>}
+      {libraryMessage&&<p className="message">{libraryMessage}</p>}
       {pineMessage&&<p className="message">{pineMessage}</p>}
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
@@ -410,6 +486,7 @@ export default function Workspace(){
         interval={series?.interval??timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
         pineSignals={currentRuntime?.signals}
         pineDrawings={currentRuntime?.drawings}
+        layoutKey={series?series.asset+":"+series.symbol+":"+series.interval+":"+series.provider:undefined}
         liveTickAgeMs={live.tickAgeAtReceiveMs}
         tradeBox={tradeBox} pickPriceEnabled={pickTradePrice!==null} onPickPrice={useClickedTradePrice}
         onTradePriceChange={(field,price)=>setTradeBox(v=>{
@@ -439,6 +516,8 @@ export default function Workspace(){
             {t("Lihat Grafik","View Chart")}
           </button>
         </div>
+        {libraryMessage&&<p className="message">{libraryMessage}</p>}
+        {library.length>0&&<section className="tradeBoxPanel"><h3>Indikator tersimpan ({library.length})</h3>{library.map(v=><div key={v.id} className="controls"><strong>{v.name}</strong><button onClick={()=>{if(v.kind==="builtin"){setSelected(old=>old.includes(v.indicator)?old:[...old,v.indicator]);setIndicatorPeriods(old=>({...old,[v.indicator]:v.period}));setIndicatorColors(old=>({...old,[v.indicator]:v.color}));setTab("Market & Chart")}else{setPineActive(true);setPineProgram(null);setRuntimePine(null);setRuntimeWindowKey("");restoredPineKey.current="";void applyPineSettings(v);setTab("Market & Chart")}}}>Terapkan</button><button onClick={()=>{const next=library.filter(x=>x.id!==v.id);try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(next));setLibrary(next)}catch{setLibraryMessage("Gagal menyimpan perubahan")}}}>Hapus</button></div>)}</section>}
         <div className="cards">
           {registry.map(([id,name])=>{
             const fixed=["MACD","ICHIMOKU","SAR","OBV","VWAP"].includes(id);
@@ -458,6 +537,7 @@ export default function Workspace(){
                   value={indicatorColors[id]??"#38bdf8"}
                   onChange={e=>setIndicatorColors(v=>({...v,[id]:e.target.value}))}/></label>
               </div>
+              <button type="button" onClick={()=>saveIndicator({id:crypto.randomUUID(),kind:"builtin",name:id+" · "+(indicatorPeriods[id]??period),indicator:id,period:indicatorPeriods[id]??period,color:indicatorColors[id]??"#38bdf8",created:new Date().toISOString()})}>Simpan indikator</button>
             </div>;
           })}
         </div>
@@ -465,19 +545,21 @@ export default function Workspace(){
                     "Volume indicators require volume data. MACD, Ichimoku, and SAR use fixed internal defaults.")}</small>
       </>}
       {tab==="Pine Editor"&&<><PineEditor candles={candles} program={pineProgram} overrides={pineOverrides}
+        activeSource={pineSource} activeInputs={pineInputValues} activeStyles={pineStyleOverrides}
+        onSaveIndicator={savePine}
         onSourceApplied={(source,inputs)=>{setPineSource(source);setPineInputValues(inputs)}}
         onRuntimeApply={(source,result,inputs,styles)=>{
           setPineSource(source);setPineInputValues(inputs);
           setRuntimePine(result);setRuntimeWindowKey(pineWindowKey);setPineProgram(null);
-          setPineStyleOverrides(styles);
+          setPineStyleOverrides(styles);setPineActive(true);
         }}
         onRuntimeClear={()=>{setRuntimePine(null);setRuntimeWindowKey("")}}
         onApply={program=>{
-          setPineProgram(program);setRuntimePine(null);setRuntimeWindowKey("");
+          setPineProgram(program);setPineActive(true);setRuntimePine(null);setRuntimeWindowKey("");
           setPineOverrides(Object.fromEntries(program.inputs.map(i=>[i.key,i.value])))
         }}
-        onReset={()=>{setPineProgram(null);setPineOverrides({})}}
-        onInputChange={(key,value)=>setPineOverrides(prev=>({...prev,[key]:value}))}
+        onReset={()=>{setPineActive(false);setPineProgram(null);setPineOverrides({})}}
+        onInputChange={(key,value)=>{setPineOverrides(prev=>({...prev,[key]:value}));setPineInputValues(prev=>({...prev,[key]:value}))}}
         onPlotStyleChange={(index,style)=>setPineProgram(current=>current?{
           ...current,
           plots:current.plots.map((plot,i)=>i===index?{
@@ -496,6 +578,9 @@ export default function Workspace(){
           </div>
           <span className="modeChip">{t("SIMULASI","SIMULATION")}</span>
         </div>
+        <SavedBacktest candles={researchCandles} library={library} formulas={versions} periods={indicatorPeriods}
+          activePine={pineActive?{source:pineSource,inputs:pineInputValues}:undefined} language={language}
+          config={{rule,direction,fast,slow,period,allocationPct:allocation,stopPct:stop,targetPct:target,feeBps:fee,spreadBps:spread,slippageBps:slippage}}/>
         <div className="backtestCore">
           <div className="settingsGrid">
             <label>{t("Strategi Indikator","Indicator Strategy")}

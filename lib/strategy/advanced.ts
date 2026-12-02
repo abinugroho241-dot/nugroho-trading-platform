@@ -3,12 +3,13 @@ import {indicatorSignals,indicatorRules,type IndicatorRule} from "./indicator-si
 export type StrategyConfig={rule:IndicatorRule;direction:"LONG"|"SHORT"|"BOTH";fast:number;slow:number;period:number;allocationPct:number;stopPct:number;targetPct:number;feeBps:number;spreadBps:number;slippageBps:number};
 type Direction=1|-1;
 type Position={side:Direction;entry:number;entryDate:string;qty:number;fee:number;stop:number;target:number};
-export function runAdvanced(c:Candle[],config:StrategyConfig,initial=10000){
+export function runAdvanced(c:Candle[],config:StrategyConfig,initial=10000,explicitSignals?:Int8Array){
   const {rule,direction,fast,slow,period,allocationPct,stopPct,targetPct,feeBps,spreadBps,slippageBps}=config;
   const bounded=(v:number,min:number,max:number)=>Number.isFinite(v)&&v>=min&&v<=max;
   if(!indicatorRules.some(x=>x.id===rule)||!["LONG","SHORT","BOTH"].includes(direction)||!Number.isInteger(fast)||!Number.isInteger(slow)||fast<2||slow<=fast||slow>200||!Number.isInteger(period)||period<2||period>200||!bounded(allocationPct,1,100)||!bounded(stopPct,0,50)||!bounded(targetPct,0,99)||![feeBps,spreadBps,slippageBps].every(v=>bounded(v,0,1000))||!bounded(initial,1,1e12)||c.length<Math.max(slow,period,35)+2)throw Error("Invalid strategy parameters or insufficient data");
   // Signal at close[i-1] is executed at open[i]; no look-ahead of future bars.
-  const signals=indicatorSignals(c,rule,fast,slow,period);
+  const signals=explicitSignals??indicatorSignals(c,rule,fast,slow,period);
+  if(signals.length!==c.length)throw Error("SIGNAL_LENGTH_MISMATCH");
   const signal=(i:number):Direction|0=>i>=0&&i<signals.length?(signals[i] as Direction|0):0;
   const fee=feeBps/10000,friction=(spreadBps/2+slippageBps)/10000;
   let balance=initial,position:Position|null=null,peak=initial,drawdown=0;

@@ -1,3 +1,5 @@
+import {normalizePineTimestampLiterals} from "./pine-compat.ts";
+import {inspectPineInputs} from "./pine-parameters.ts";
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
 import {normalizePineDrawings,normalizePinePlotshapeLabels,type PineDrawings} from "./pine-visuals.ts";
@@ -34,9 +36,14 @@ export function runPineRuntime(
   });
   for(let i=1;i<bars.length;i++)if(bars[i].time<=bars[i-1].time)
     throw Error("NON_MONOTONIC_PINE_CANDLES");
-  const validation=PineScriptRunner.validate(source);
+  const normalizedSource=normalizePineTimestampLiterals(source);
+  // Runtime input IDs are titles; UI input keys are Pine variable names.
+  // Duplicate titles are not remapped ambiguously.
+  const fields=inspectPineInputs(source),runtimeInputs:Record<string,number|string|boolean>={...inputs};
+  for(const p of fields)if(fields.filter(f=>f.title===p.title).length===1&&inputs[p.key]!==undefined)runtimeInputs[p.title]=inputs[p.key];
+  const validation=PineScriptRunner.validate(normalizedSource);
   if(!validation.valid)throw Error("PINE_COMPILATION: "+validation.errors.slice(0,4).join(" | ").slice(0,900));
-  const result=PineScriptRunner.run(source,bars,inputs);
+  const result=PineScriptRunner.run(normalizedSource,bars,runtimeInputs);
   if(!result.success)throw Error("PINE_RUNTIME: "+result.errors.slice(0,4).join(" | ").slice(0,900));
   const index=new Map(bars.map((b,i)=>[b.time,i]));
   const plots=(result.plots??[]).slice(0,12).map((p,indexNum)=>{

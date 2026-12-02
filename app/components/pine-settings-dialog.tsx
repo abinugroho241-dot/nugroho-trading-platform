@@ -59,6 +59,11 @@ export default function PineSettingsDialog({
         <span>{p.title}</span>
       </label>;
     }
+    if(p.type==="time"){
+      const date=typeof value==="number"&&Number.isFinite(value)?new Date(value+7*3600000).toISOString().slice(0,16):"";
+      return <label key={p.key}>{p.title} (WIB)<input type="datetime-local" value={date}
+        onChange={e=>{const timestamp=Date.parse(e.target.value+"+07:00");if(Number.isFinite(timestamp))setInputs(old=>({...old,[p.key]:timestamp}))}}/></label>;
+    }
     if(p.type==="color"){
       return <label key={p.key}>{p.title}
         <input type="color" value={typeof value==="string"&&/^#[0-9a-f]{6}$/i.test(value)?value:"#38bdf8"}
