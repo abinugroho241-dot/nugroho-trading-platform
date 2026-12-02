@@ -19,7 +19,7 @@ async function send(m){
  if(!r.ok)throw Error("EMAIL_HTTP_"+r.status);
  return r.json();
 }
-function snapshot(){const now=Date.now(),alive=heartbeat!==null&&now-heartbeat<90000&&!error;return {provider,monitorActive:alive&&state?.view?.status==="MONITORING_SIMULATION",heartbeat,reason:error??state?.view?.status??"STARTING",emailConfigured:configured,deliveryVerified:!!state?.outbox.some(e=>e.delivery==="ACCEPTED"),view:state?.view?{...state.view,newEvents:[]}:null,accepted:state?.outbox.filter(e=>e.delivery==="ACCEPTED").length??0}}
+function snapshot(){const now=Date.now(),alive=heartbeat!==null&&now-heartbeat<90000&&!error;return {provider,monitorActive:alive&&state?.view?.status==="MONITORING_SIMULATION",heartbeat,reason:error??state?.view?.status??"STARTING",emailConfigured:configured,deliveryVerified:!!state?.outbox.some(e=>e.delivery==="ACCEPTED"),view:state?.view?{...state.view,newEvents:[]}:null,accepted:state?.outbox.filter(e=>e.delivery==="ACCEPTED").length??0,candles:(state?.engine.rows??[]).slice(-600).map(([m,open,high,low,close])=>({date:new Date(m*60000).toISOString(),open,high,low,close,volume:null}))}}
 const server=createServer((req,res)=>{
  const auth=Buffer.from(req.headers.authorization??""),expected=Buffer.from("Bearer "+token);
  res.setHeader("Cache-Control","no-store");res.setHeader("Content-Type","application/json");
