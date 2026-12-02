@@ -632,7 +632,7 @@ export default function Workspace(){
         </div>
         <SignalValidation active={pineActive?{source:pineSource,inputs:pineInputValues}:undefined} library={library}/>
         <SavedBacktest candles={researchCandles} library={library} formulas={versions} periods={indicatorPeriods}
-          activePine={pineActive?{source:pineSource,inputs:pineInputValues}:undefined} language={language}
+          activePine={pineActive?{source:pineSource,inputs:pineInputValues}:undefined} language={language} symbol={series?.symbol}
           config={{rule,direction,fast,slow,period,allocationPct:allocation,stopPct:stop,targetPct:target,feeBps:fee,spreadBps:spread,slippageBps:slippage}}/>
         <div className="backtestCore">
           <div className="settingsGrid">

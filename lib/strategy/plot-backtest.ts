@@ -5,6 +5,8 @@ import {compilePineSubset,runPineSubset} from "../indicators/pine-subset.ts";
 import {runPineRuntime} from "../indicators/pine-runtime-adapter.ts";
 import type {SavedIndicator,InputValues} from "../indicators/saved-library";
 import {runAdvanced,type StrategyConfig} from "./advanced.ts";
+import {costReport,hfmInputs,type BrokerCosts} from "./hfm-backtest.ts";
+import {pineExecutionConfig} from "../indicators/pine-parameters.ts";
 export type TestSource=
  {kind:"builtin";indicator:IndicatorId;period:number}|
  {kind:"formula";formula:string}|
@@ -27,7 +29,7 @@ export function plotCrossSignals(c:Candle[],v:Values,rule:PlotRule):Int8Array{
  if(valid===0)throw Error("NO_VALID_PLOT_VALUES: periksa periode dan volume asli");
  return out;
 }
-export function runSavedBacktest(c:Candle[],source:TestSource,config:StrategyConfig,rule:PlotRule,initial:number){
+export function runSavedBacktest(c:Candle[],source:TestSource,config:StrategyConfig,rule:PlotRule,initial:number,broker?:BrokerCosts){
  let plots:{name:string;values:Values}[];
  if(source.kind==="builtin"){
   if(["VWAP","OBV"].includes(source.indicator)&&c.some(x=>x.volume===null))
@@ -38,9 +40,16 @@ export function runSavedBacktest(c:Candle[],source:TestSource,config:StrategyCon
  }else{
   if(/^\s*strategy\s*\(/m.test(source.source)){
    if(c.length>5000)throw Error("PINE_LIMIT: pilih rentang maksimal 5.000 candle; tidak ada pemotongan data diam-diam.");
-   const result=runPineRuntime(source.source,c,source.inputs);
+   const inputs=broker?hfmInputs(source.source,source.inputs,broker):source.inputs;
+   const result=runPineRuntime(source.source,c,inputs);
    if(!result.strategyMetrics)throw Error("PINE_STRATEGY_METRICS_UNAVAILABLE");
-   return {kind:"strategy" as const,result};
+   let hfm:ReturnType<typeof costReport>|undefined;
+   if(broker){
+    if(result.warnings?.length)throw Error("Audit HFM dihentikan: "+result.warnings.join(" | "));
+    if(!result.auditTrades||result.auditTrades.length!==result.strategyMetrics.totalTrades)throw Error("Ledger transaksi lengkap belum tersedia.");
+    hfm=costReport(result.auditTrades,broker,pineExecutionConfig(source.source).capital);
+   }
+   return {kind:"strategy" as const,result,hfm};
   }
   try{
    const p=compilePineSubset(source.source);
