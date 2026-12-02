@@ -1,6 +1,6 @@
 // Browser ESE research monitor. Frozen engine.mjs is never altered.
 import {MODEL,createEngine} from "./engine.mjs";
-export const MIN_BARS=15000,MIN_H1=250,MAX_BARS=100000,MAX_AGE=120,VERSION=1;
+export const MIN_BARS=9000,MIN_H1=150,MAX_BARS=100000,MAX_AGE=120,VERSION=1;
 const validRow=r=>Array.isArray(r)&&r.length===5&&Number.isSafeInteger(r[0])&&r[0]>0&&r.slice(1).every(Number.isFinite)&&r[3]>0&&r[3]<=Math.min(r[1],r[4])&&r[2]>=Math.max(r[1],r[4]);
 const same=(a,b)=>a.every((x,i)=>x===b[i]);
 export function rowsFromSeries(series,now){
