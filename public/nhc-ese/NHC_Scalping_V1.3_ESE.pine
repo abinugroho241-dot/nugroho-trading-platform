@@ -1,16 +1,17 @@
 //@version=6
-indicator("NHC Scalping V1.3 ESE | Pine Fix 04", shorttitle="NHC ESE F4", overlay=false, max_bars_back=300)
+indicator("NHC Scalping V1.3 ESE | Pine Fix 05", shorttitle="NHC ESE F5", overlay=false, max_bars_back=300, max_boxes_count=500)
 // Frozen HGB model fitted 2004-2016; do not infer independent validation from training period.
 // XAUUSD USD/oz M1, 100 oz per standard lot. Custom OHLC simulator, not Strategy Tester.
 // Six fixed WIB sessions; fixed SL=5.00, TP=7.50. Spread subtracted at exit.
 startDate = input.time(timestamp("11 Jun 2004 00:00 +0700"), "Mulai (WIB)", group="Simulasi")
-endDate = input.time(timestamp("11 Nov 2026 23:59 +0700"), "Akhir (WIB, inklusif)", group="Simulasi")
+endDate = input.time(timestamp("31 Dec 2099 23:59 +0700"), "Akhir (WIB, inklusif)", group="Simulasi")
 lot = input.float(0.01, "Lot standar", minval=0.001, step=0.01, group="Simulasi")
 capital = input.float(1000, "Modal awal dalam mata uang pilihan", minval=0.01, group="Simulasi")
 ccy = input.string("USD", "Mata uang laporan", options=["USD","USC","IDR"], group="Simulasi")
 idr = input.float(16000, "Kurs IDR per USD (manual)", minval=1, group="Simulasi")
 spread = input.float(0.32, "Spread USD/oz", minval=0, step=0.01, group="Simulasi")
 showLevels = input.bool(true, "Tampilkan Entry/SL/TP", group="Tampilan")
+showBoxes = input.bool(true, "Tampilkan Box TP/SL", group="Tampilan")
 float factor = ccy == "USC" ? 100.0 : ccy == "IDR" ? idr : 1.0
 float scale = lot * 100.0 * factor
 bool validTF = timeframe.isminutes and timeframe.multiplier == 1
@@ -800,7 +801,7 @@ f_dashboardA(ESEState st) =>
     f_cell(2,0,"Lot")
     f_cell(3,0,str.tostring(lot))
     f_cell(0,1,"Status")
-    f_cell(1,1,not validTF ? "M1 ONLY" : not dateOK ? "DATE ERROR" : "RESEARCH",color.orange)
+    f_cell(1,1,not validTF ? "M1 ONLY" : not dateOK ? "DATE ERROR" : na(st.firstEval) ? "NO DATA IN PERIOD" : "RESEARCH",color.orange)
     f_cell(2,1,"SL/TP")
     f_cell(3,1,"500/750")
     f_cell(0,2,"Trades")
@@ -863,7 +864,25 @@ f_dashboardC(ESEState st) =>
     f_cell(3,18,"Research")
     0
 
+// FIX 05: drawings are independent of the simulator and never affect entries.
+f_tradeBoxes(ESEState st) =>
+    var box profitBox = na
+    var box riskBox = na
+    if showBoxes and valid and barstate.isconfirmed and time_close >= startDate and time_close <= endDate
+        if not na(profitBox) and (st.pos != 0 or st.exitSignal)
+            box.set_right(profitBox, bar_index + 1)
+            box.set_right(riskBox, bar_index + 1)
+        if st.exitSignal
+            profitBox := na
+            riskBox := na
+        if st.buySignal or st.sellSignal
+            string sideText = st.buySignal ? "BUY" : "SELL"
+            profitBox := box.new(left=bar_index, top=math.max(st.entry,st.tp), right=bar_index+1, bottom=math.min(st.entry,st.tp), border_color=color.new(color.green,15), bgcolor=color.new(color.green,80), text=sideText+" TP 750", text_color=color.lime, text_size=size.tiny, force_overlay=true)
+            riskBox := box.new(left=bar_index, top=math.max(st.entry,st.sl), right=bar_index+1, bottom=math.min(st.entry,st.sl), border_color=color.new(color.red,15), bgcolor=color.new(color.red,80), text=sideText+" SL 500", text_color=color.red, text_size=size.tiny, force_overlay=true)
+    0
+
 f_step(st)
+f_tradeBoxes(st)
 plot(valid ? capital+st.pnl : na,"Balance closed",color=color.lime,linewidth=2)
 plot(valid ? -st.dd : na,"Maximum realized drawdown",color=color.red,linewidth=1,display=display.data_window)
 plot(valid ? capital+st.pnl+st.floating : na,"Mark-to-close equity",color=color.new(color.blue,35),linewidth=1)
