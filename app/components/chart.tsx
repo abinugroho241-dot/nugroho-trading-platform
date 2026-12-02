@@ -40,6 +40,12 @@ export default function Chart({
  const [nowMs,setNowMs]=useState(0),[priceY,setPriceY]=useState<number|null>(null);
  const tickStatus=liveStatus==="LIVE_INDICATIVE"||liveStatus==="POLLING_INDICATIVE";
  const countdown=candleCountdown(live?.date,interval,nowMs,liveTickTime,tickStatus);
+ const zoneLabel=timezone==="Asia/Jakarta"?"WIB":timezone==="UTC"?"UTC":"New York";
+ const clockText=nowMs>0?new Intl.DateTimeFormat("en-GB",{timeZone:timezone,hourCycle:"h23",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(nowMs):"--:--:--";
+ const currentPrice=live?.close??candles.at(-1)?.close;
+ const priceText=currentPrice===undefined?"—":currentPrice.toLocaleString(language==="id"?"id-ID":"en-US",{minimumFractionDigits:2,maximumFractionDigits:5});
+ const timerText=countdown.status==="ACTIVE"||countdown.status==="EXPIRED"?countdown.text:countdown.status==="STALE"?(language==="id"?"TERTUNDA":"STALE"):"--:--";
+ const quoteDirection=live?live.close>=live.open?"up":"down":"neutral";
  useEffect(()=>{
    setNowMs(Date.now());
    const clock=window.setInterval(()=>setNowMs(Date.now()),1000);
@@ -83,9 +89,9 @@ export default function Chart({
   if(!container.current)return;
   const background=dark?"#0c121b":"#ffffff",fg=dark?"#a9b9cc":"#26324a",grid=dark?"#1b2531":"#e6edf5";
   const chart=createChart(container.current,{autoSize:true,height:chartHeight,
-    layout:{background:{type:ColorType.Solid,color:background},textColor:fg,attributionLogo:true},
+    layout:{background:{type:ColorType.Solid,color:background},textColor:fg,fontSize:13,attributionLogo:true},
     grid:{vertLines:{color:grid},horzLines:{color:grid}},
-    crosshair:{mode:0},rightPriceScale:{borderColor:grid},
+    crosshair:{mode:0},rightPriceScale:{borderColor:grid,minimumWidth:oscillator?64:112},
     localization:{locale:language==="id"?"id-ID":"en-US",
       timeFormatter:(t:Time)=>formatChartTimestamp(t,timezone,language,"full")},
     timeScale:{borderColor:grid,timeVisible:candles.some(c=>c.date.includes("T")),
@@ -269,7 +275,12 @@ export default function Chart({
      }}><span className="tradeDragLabel">↕ SL {fmt(tradeBox.stopLoss)}</span></div>
   </>:null;
  return <div ref={frame} className={"chartFrame"+(pickPriceEnabled?" picking":"")+(fullscreen?" chartFullscreen":"")}>
-   {!oscillator&&<div className="chartToolstrip">
+   {!oscillator&&<div className="chartMarketReadout" aria-label={language==="id"?"Harga dan waktu grafik":"Chart price and time"}>
+      <div className={"chartReadoutValue "+quoteDirection}><small>{tickStatus&&live&&countdown.status!=="STALE"&&countdown.status!=="UNAVAILABLE"?(language==="id"?"HARGA INDIKATIF":"INDICATIVE PRICE"):(language==="id"?"HARGA TERAKHIR":"LAST PRICE")}</small><strong>{priceText}</strong></div>
+      <div className="chartReadoutValue"><small>{language==="id"?"JAM":"CLOCK"} · {zoneLabel}</small><strong className="chartClock">{clockText}</strong></div>
+      <div className={"chartReadoutValue countdownReadout"+(countdown.status==="ACTIVE"?" running":"")}><small>{language==="id"?"SISA CANDLE":"CANDLE CLOSE"}</small><strong>{timerText}</strong></div>
+    </div>}
+    {!oscillator&&<div className="chartToolstrip">
      <span className="chartTimeReadout">{hoverTime??formatChartTimestamp(
        live?.date??candles.at(-1)?.date??"",timezone,language,"full"
      )} · {timezone==="Asia/Jakarta"?"WIB":timezone==="UTC"?"UTC":"New York"}</span>
@@ -314,17 +325,16 @@ export default function Chart({
    {overlay}
    {pickMode&&pickPreview&&<div className="tradePickPreview" role="status"
      style={{top:Math.max(34,pickPreview.top)}}>⌖ {fmt(pickPreview.price)} · {language==="id"?"Klik untuk pilih":"Click to select"}</div>}
-   {!oscillator&&tickStatus&&live&&priceY!==null&&countdown.status!=="UNAVAILABLE"&&
+   {!oscillator&&tickStatus&&live&&priceY!==null&&container.current&&priceY>=container.current.offsetTop+30&&priceY<=container.current.offsetTop+container.current.clientHeight-50&&countdown.status!=="UNAVAILABLE"&&
      <div className={"chartLivePricePill"+(live.close>=live.open?" up":" down")}
-       style={{top:Math.max(50,priceY)}} title={
+       style={{top:priceY}} title={
          language==="id"?"Harga indikatif · sisa waktu candle":"Indicative price · candle time left"}>
-       <strong>{live.close.toLocaleString(language==="id"?"id-ID":"en-US",{minimumFractionDigits:2,maximumFractionDigits:5})}</strong>
+       <strong>{priceText}</strong>
        {typeof liveTickAgeMs==="number"&&liveTickAgeMs>=1000&&
          <span className="chartTickAge" title={language==="id"?"Usia timestamp saat tick diterima; dapat dipengaruhi jam komputer":"Timestamp age on receipt; device clock affects value"}>
            {language==="id"?"Tick ":"Quote "}{(liveTickAgeMs/1000).toFixed(1)}s
          </span>}
-       <span>{countdown.status==="ACTIVE"||countdown.status==="EXPIRED"
-         ?countdown.text:language==="id"?"TERTUNDA":"STALE"}</span>
+       <span className="chartPillCountdown">{timerText}</span>
      </div>}
  </div>;
 }
