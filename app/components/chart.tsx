@@ -45,7 +45,7 @@ export default function Chart({
    const clock=window.setInterval(()=>setNowMs(Date.now()),1000);
    return ()=>window.clearInterval(clock);
  },[]);
- const chartHeight=oscillator?205:fullscreen?Math.max(360,(typeof window!=="undefined"?window.innerHeight:850)-70):440;
+ const chartHeight=oscillator?205:fullscreen?Math.max(360,(typeof window!=="undefined"?window.innerHeight:850)-70):Math.max(500,Math.min(760,(typeof window!=="undefined"?window.innerHeight:850)-300));
  useEffect(()=>{
    const callback=()=>setFullscreen(document.fullscreenElement===frame.current);
    document.addEventListener("fullscreenchange",callback);
@@ -81,7 +81,7 @@ export default function Chart({
  useEffect(()=>{pickRef.current=onPickPrice;enabledRef.current=pickPriceEnabled;changeRef.current=onTradePriceChange},[onPickPrice,pickPriceEnabled,onTradePriceChange]);
  useEffect(()=>{
   if(!container.current)return;
-  const background=dark?"#0c1424":"#ffffff",fg=dark?"#b5c3d8":"#26324a",grid=dark?"#1c2a3d":"#e6edf5";
+  const background=dark?"#0c121b":"#ffffff",fg=dark?"#a9b9cc":"#26324a",grid=dark?"#1b2531":"#e6edf5";
   const chart=createChart(container.current,{autoSize:true,height:chartHeight,
     layout:{background:{type:ColorType.Solid,color:background},textColor:fg,attributionLogo:true},
     grid:{vertLines:{color:grid},horzLines:{color:grid}},
@@ -96,7 +96,7 @@ export default function Chart({
   let toY:((price:number)=>number|null)|null=null;
   let fromY:((coordinate:number)=>number|null)|null=null;
   if(!oscillator){
-   if(kind==="candles"){const s=chart.addSeries(CandlestickSeries,{upColor:"#22c55e",downColor:"#f43f5e",borderVisible:false,wickUpColor:"#22c55e",wickDownColor:"#f43f5e"});
+   if(kind==="candles"){const s=chart.addSeries(CandlestickSeries,{upColor:"#24c6a0",downColor:"#ef6675",borderVisible:false,wickUpColor:"#24c6a0",wickDownColor:"#ef6675"});
      s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y);
      if(pineSignals.length){
        const validTimes=new Set(candles.map(bar=>chartTime(bar.date)));
@@ -112,7 +112,7 @@ export default function Chart({
        if(markers.length)createSeriesMarkers(s,markers);
      }
    }
-   else if(kind==="bar"){const s=chart.addSeries(BarSeries,{upColor:"#22c55e",downColor:"#f43f5e"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
+   else if(kind==="bar"){const s=chart.addSeries(BarSeries,{upColor:"#24c6a0",downColor:"#ef6675"});s.setData(candles.map(ohlc));update.current=c=>s.update(ohlc(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
    else if(kind==="area"){const s=chart.addSeries(AreaSeries,{lineColor:"#38bdf8",topColor:"rgba(56,189,248,.4)",bottomColor:"rgba(56,189,248,.02)"});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
    else{const s=chart.addSeries(LineSeries,{color:"#38bdf8",lineWidth:2});s.setData(candles.map(line));update.current=c=>s.update(line(c));toY=p=>s.priceToCoordinate(p);fromY=y=>s.coordinateToPrice(y)}
    if(volume&&candles.some(c=>c.volume!==null)){
