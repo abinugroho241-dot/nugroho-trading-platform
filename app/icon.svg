@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 38" width="38" height="38">
+  <title>NTP</title>
+  <defs>
+    <linearGradient id="blue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2877d5"/>
+      <stop offset="100%" stop-color="#174379"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="37" height="37" rx="7.5" fill="url(#blue)" stroke="#6ca2ed"/>
+  <path fill="#fff" transform="translate(8 28) scale(.0126953125 -.0126953125)" d="M884 0 510 1131Q487 969 472 892L298 0H36L310 1409H660L1037 268L1049 350Q1060 433 1078 524L1252 1409H1514L1240 0Z"/>
+</svg>
