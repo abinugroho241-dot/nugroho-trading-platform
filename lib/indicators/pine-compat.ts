@@ -49,3 +49,20 @@ export function normalizePineRuntimeTimeAndHistory(source:string,stepMs:number):
  }
  throw Error("PINE_STRATEGY_DECLARATION_INCOMPLETE");
 }
+
+
+/** Crossings of global, unconditionally calculated series must compare adjacent
+ * market bars, not the last bar on which a conditional TA call happened to run.
+ * Narrow lowering: built-in OHLC and top-level EMA/SMA/RMA series only.
+ */
+export function normalizePineSeriesCross(source:string):string{
+ const series=new Set(["open","high","low","close","hl2","hlc3","ohlc4","volume"]);
+ for(const m of source.matchAll(/^([A-Za-z_]\w*)\s*=\s*ta\.(?:ema|sma|rma)\s*\(/gm))series.add(m[1]);
+ return source.replace(/\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bta\.(crossover|crossunder|cross)\s*\(\s*([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s*\)/g,
+ (token,fn,a,b)=>{
+  if(!fn||!series.has(a)||!series.has(b))return token;
+  const up="("+a+" > "+b+" and "+a+"[1] <= "+b+"[1])";
+  const down="("+a+" < "+b+" and "+a+"[1] >= "+b+"[1])";
+  return fn==="crossover"?up:fn==="crossunder"?down:"("+up+" or "+down+")";
+ });
+}

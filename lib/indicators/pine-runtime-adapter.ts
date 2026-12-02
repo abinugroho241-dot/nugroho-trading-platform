@@ -1,4 +1,4 @@
-import {normalizePineTimestampLiterals,normalizePineRuntimeTimeAndHistory} from "./pine-compat.ts";
+import {normalizePineTimestampLiterals,normalizePineRuntimeTimeAndHistory,normalizePineSeriesCross} from "./pine-compat.ts";
 import {bindPineInputIds,bindPineNamedRuntimeArgs,bindPineClosedTradeAccessors,pineExecutionConfig} from "./pine-parameters.ts";
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
@@ -39,7 +39,7 @@ export function runPineRuntime(
     throw Error("NON_MONOTONIC_PINE_CANDLES");
   let stepMs=Infinity;
   for(let i=1;i<bars.length;i++)stepMs=Math.min(stepMs,(bars[i].time-bars[i-1].time)*1000);
-  const normalizedSource=bindPineClosedTradeAccessors(bindPineNamedRuntimeArgs(bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineTimestampLiterals(source),stepMs))));
+  const normalizedSource=bindPineClosedTradeAccessors(bindPineNamedRuntimeArgs(bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineSeriesCross(normalizePineTimestampLiterals(source)),stepMs))));
   const warnings:string[]=[];
   if(/\b(?:commission_value|slippage)\s*=\s*(?!0(?:\D|$))/.test(source))warnings.push("Komisi/slippage Pine belum diterapkan oleh simulator OHLC.");
   if(/\bpyramiding\s*=\s*[1-9]/.test(source))warnings.push("Simulator saat ini hanya mendukung satu posisi bersih (pyramiding=0).");

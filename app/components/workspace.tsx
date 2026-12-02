@@ -7,6 +7,8 @@ import {LIBRARY_KEY,readIndicatorLibrary,upsertIndicator,type SavedIndicator} fr
 import PineSettingsDialog,{type PineStyle,type PineSettingsValue} from "./pine-settings-dialog";
 import {compilePineSubset,DEFAULT_PINE} from "../../lib/indicators/pine-subset";
 import {executePineWorker} from "../../lib/indicators/pine-worker-client";
+import {inspectPineInputs} from "../../lib/indicators/pine-parameters";
+import {mergeConfirmedHistory} from "../../lib/market/confirmed-history";
 import type {RuntimePineResult} from "../../lib/indicators/pine-runtime-adapter";
 import TradeBoxControls from "./trade-box-controls";
 import {runPineSubset,type PineProgram} from "../../lib/indicators/pine-subset";
@@ -171,8 +173,9 @@ export default function Workspace(){
     setTab("Market & Chart");
     void loadData(undefined,{asset:nextAsset,symbol:itemSymbol,interval:timeframe,provider:"",exchange:itemExchange??""});
   }
-  useEffect(()=>{if(ready&&series)void writeWorkspaceSeries(series).catch(()=>{})},[ready,series]);
-  const allCandles=useMemo(()=>series?.candles??[],[series]);
+  const live=useLiveMarket(series,liveEnabled);
+  const allCandles=useMemo(()=>series?.provider==="biquote"?live.confirmedCandles??series.candles:series?.candles??[],[series,live.confirmedCandles]);
+  useEffect(()=>{if(ready&&series)void writeWorkspaceSeries({...series,candles:allCandles}).catch(()=>{})},[ready,series,allCandles]);
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
   useEffect(()=>{if(!series)return;if(restoreHistoryView.current){setViewOffset(Math.min(restoreHistoryView.current.offset,Math.max(0,series.candles.length-1)));setChartJumpDate(restoreHistoryView.current.jump);restoreHistoryView.current=null}else{setViewOffset(0);setChartJumpDate("")}},[series]);
   useEffect(()=>{if(ready){try{
@@ -191,13 +194,15 @@ export default function Workspace(){
   }
   const historyAudit=useMemo(()=>series&&series.candles.length?auditHistory(series.candles,series.interval):null,[series]);
   const researchCandles=useMemo(()=>allCandles.filter(c=>(!startDate||c.date.slice(0,10)>=startDate)&&(!endDate||c.date.slice(0,10)<=endDate)),[allCandles,startDate,endDate]);
-  const live=useLiveMarket(series,liveEnabled);
   const isBiquoteLive=series?.provider==="biquote";
   const isHistoricalSource=Boolean(series&&!isBiquoteLive);
   const activeMarketMode=isBiquoteLive?"LIVE · BIQUOTE":isHistoricalSource?"HISTORI · TIDAK LIVE":"BELUM DIMUAT";
   const liveStatusLabel=isHistoricalSource?"TIDAK BERLAKU UNTUK HISTORI":live.state;
   const outputs=useMemo(()=>selected.map(id=>indicator(id,candles,indicatorPeriods[id]??period)),[selected,candles,period,indicatorPeriods]);
-  const pineWindowKey=candles.length?candles[0].date+":"+candles.at(-1)!.date+":"+candles.length:"";
+  const pineWindowKey=candles.length?candles[0].date+":"+candles.at(-1)!.date+":"+candles.length+":"+candles.at(-1)!.close:"";
+  const comparisonInputs=useMemo(()=>inspectPineInputs(pineSource),[pineSource]);
+  const screenshotPreset:Record<string,number>={swingLen:5,emaFastLen:20,emaSlowLen:50,atrLen:14,atrMult:1.5,rr:1.5,pipSize:.01,minSL:500,maxSL:500,lotSize:.01};
+  const matchingScalping=/Forex High-Confidence Scalping V1\.2/.test(pineSource)&&Object.keys(screenshotPreset).every(k=>comparisonInputs.some(p=>p.key===k&&typeof p.defaultValue==="number"));
   const currentRuntime=runtimeWindowKey===pineWindowKey?runtimePine:null;
   const extendedPineLines=useMemo<Trace[]>(()=>currentRuntime?.plots.filter(p=>
     pineStyleOverrides[p.name]?.visible!==false).map(p=>({
@@ -266,7 +271,9 @@ export default function Workspace(){
   }
   const researchFrom=researchCandles[0]?.date,researchTo=researchCandles.at(-1)?.date;
   function equityChart(equity:{date:string;value:number}[]){const step=Math.max(1,Math.ceil(equity.length/2000));const indices=Array.from({length:Math.ceil(equity.length/step)},(_,i)=>i*step);if(indices.at(-1)!==equity.length-1)indices.push(equity.length-1);return {candles:indices.map(i=>researchCandles[i]).filter(Boolean),traces:[{name:"Equity",values:indices.map(i=>equity[i]?.value??null)}]}}
-  async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string;exchange?:string},restore=false){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);if(!restore){setStartDate("");setEndDate("");}setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&(requested.exchange??exchange)?{exchange:requested.exchange??exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");setSeries(j.data);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange(override.exchange??"");setProvider(override.provider);if(!restore)setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
+  async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string;exchange?:string},restore=false){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);if(!restore){setStartDate("");setEndDate("");}setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&(requested.exchange??exchange)?{exchange:requested.exchange??exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");let next=j.data as HistoricalSeries;
+    if(next.provider==="biquote")try{const cached=await readWorkspaceSeries();if(cached?.provider===next.provider&&cached.asset===next.asset&&cached.symbol===next.symbol&&cached.interval===next.interval)next={...next,candles:mergeConfirmedHistory(cached.candles,next.candles,next.currentCandle?.date)}}catch{}
+    setSeries(next);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange(override.exchange??"");setProvider(override.provider);if(!restore)setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
   async function importHistory(fileList:FileList|null){
     if(!fileList?.length||busy||researchBusy)return;
     const files=Array.from(fileList);
@@ -482,6 +489,12 @@ export default function Workspace(){
       </div>}
       {libraryMessage&&<p className="message">{libraryMessage}</p>}
       {!!currentRuntime?.warnings?.length&&<details className="dataDetails"><summary>Catatan kompatibilitas Pine ({currentRuntime.warnings.length})</summary>{currentRuntime.warnings.map((v,i)=><p key={i}>{v}</p>)}</details>}
+      {matchingScalping&&pineActive&&<details className="dataDetails"><summary>Perbandingan parameter dengan TradingView</summary>
+        <p>Preset hanya berdasarkan nilai yang terlihat pada screenshot TradingView 2 Des 2026. Sumber OHLC dan filter lain masih harus sama.</p>
+        <div className="tableWrap"><table><thead><tr><th>Input</th><th>NTP</th><th>TradingView (screenshot)</th></tr></thead><tbody>{Object.entries(screenshotPreset).map(([key,target])=>{const field=comparisonInputs.find(p=>p.key===key);const actual=pineInputValues[key]??field?.defaultValue;return <tr key={key}><td>{field?.title??key}</td><td>{String(actual)}{actual!==target?" ≠":""}</td><td>{target}</td></tr>})}</tbody></table></div>
+        <button type="button" disabled={pineRunning} onClick={()=>void applyPineSettings({source:pineSource,inputs:{...pineInputValues,...screenshotPreset},styles:pineStyleOverrides})}>Samakan parameter yang terlihat di TradingView</button>
+        <p className="subtleDataNote">Provider: {series?.provider??"—"} · {candles.length} candle terkonfirmasi · {candles[0]?.date??"—"} s.d. {candles.at(-1)?.date??"—"}. TradingView OANDA harus dibandingkan dengan OHLC OANDA yang sama (impor CSV pada Data & Riwayat). Tidak mengubah kode Pine asli.</p>
+      </details>}
       {pineMessage&&<p className="message">{pineMessage}</p>}
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
         live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}

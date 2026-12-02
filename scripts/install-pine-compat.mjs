@@ -23,4 +23,14 @@ if(!engine.includes(marker)){
  writeFileSync(enginePath,engine);
 }
 writeFileSync(join(dist,"runtime","builtins","strategy.js"),readFileSync(new URL("./ntp-pine-strategy.cjs",import.meta.url),"utf8"));
+// Override only ATR, keeping all other upstream TA implementations.
+const taPath=join(dist,"runtime","builtins","ta.js");
+let ta=readFileSync(taPath,"utf8");
+const atrMarker="/* NTP ATR v1 */";
+if(!ta.includes(atrMarker)){
+ ta+="\n"+atrMarker+"\nconst ntpOriginalTa=exports.createTaModule;\n"+
+  "exports.createTaModule=function(...args){return require('./ntp-atr.cjs').installAtr(ntpOriginalTa(...args),args[0]);};\n";
+ writeFileSync(taPath,ta);
+}
+writeFileSync(join(dist,"runtime","builtins","ntp-atr.cjs"),readFileSync(new URL("./ntp-pine-atr.cjs",import.meta.url),"utf8"));
 console.log("NTP Pine simulator compatibility installed");
