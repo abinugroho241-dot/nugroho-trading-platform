@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NTP 5.2 — Professional Trading Terminal",
+  title: "NTP 5.3 — Professional Trading Terminal",
   description: "Platform riset trading pribadi berbasis cloud",
 };
 
