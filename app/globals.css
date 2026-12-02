@@ -296,3 +296,54 @@ footer{padding:15px 2px;font-size:10px}
 
 /* Realized P/L is retained in backtest records; do not obscure native risk/reward zones. */
 .pineRealizedTrade span{display:none}
+
+/* NTP 5.0 Professional Trading Terminal — presentation layer only */
+.ntp5{--bg:#0b0f14;--panel:#11171f;--border:#25303c;--text:#e7edf6;--muted:#8b9bb0;--accent:#5f9eff;--canvas:#0c121b;--inset:#171f2b;--hover:#202d3e;--up:#24c6a0;--down:#ef6675;padding:0 14px;min-height:100dvh;font-size:13px;font-variant-numeric:tabular-nums}
+.ntp5.light{--bg:#edf1f6;--panel:#fff;--border:#d6dee9;--text:#172438;--muted:#52647c;--accent:#205caa;--canvas:#fafcff;--inset:#f0f4f9;--hover:#e4edf8;--up:#087e65;--down:#c2394b}
+.ntp5 .appHeader{height:68px;padding:0 5px;gap:14px;position:relative}
+.ntp5 .brandBlock{gap:12px}.ntp5 .brandBlock small{display:block;font-size:9px;letter-spacing:.13em;margin-top:2px}
+.ntpMonogram{display:grid;place-items:center;width:38px;height:38px;border-radius:8px;background:linear-gradient(145deg,#2877d5,#174379);color:#fff;font-size:26px;font-weight:850;font-style:italic;letter-spacing:-.12em;padding-right:4px;border:1px solid #6ca2ed}
+.ntp5 .brand{font-size:22px;line-height:1.1;font-weight:800}.ntp5 .brand b{font-weight:650}
+.terminalStatus,.terminalMode{font-size:10px;letter-spacing:.055em;font-weight:700;white-space:nowrap;color:var(--muted)}
+.terminalStatus{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:5px;padding:7px 9px}
+.terminalStatus i,.railBottom i{display:inline-block;width:7px;height:7px;border-radius:50%;background:#d19b4c;flex-shrink:0}
+.terminalStatus.connected{color:var(--up)}.terminalStatus.connected i{background:var(--up)}
+.terminalShell{display:grid;grid-template-columns:158px minmax(0,1fr);gap:12px;margin-top:12px}
+.railCollapsed .terminalShell{grid-template-columns:48px minmax(0,1fr)}
+.ntpRail{align-self:start;position:sticky;top:12px;display:flex;flex-direction:column;gap:3px;min-width:0;padding:5px 4px 8px 0}
+.ntp5 .ntpRail button{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 9px;border-color:transparent;background:transparent;color:var(--muted);font-size:12px;line-height:1.2;font-weight:650;white-space:nowrap}
+.ntpRail button i{font-style:normal;display:inline-grid;place-items:center;width:19px;flex-shrink:0;font-size:17px;color:inherit}
+.ntp5 .ntpRail button.active{background:var(--inset);border-color:var(--border);box-shadow:inset 2px 0 var(--accent);color:var(--accent)}
+.ntp5 .ntpRail button.railToggle{font-size:10px;letter-spacing:.08em;gap:9px;padding-bottom:14px;border-bottom:1px solid var(--border);border-radius:0}
+.railBottom{display:flex;gap:8px;align-items:center;margin:18px 8px;color:var(--muted);font-size:9px;font-weight:650}
+.railCollapsed .ntpRail button span,.railCollapsed .railBottom span{display:none}
+.ntp5 .workspaceGrid.ntpDesk{display:grid;grid-template-columns:minmax(0,1fr) 232px;align-items:start;gap:12px}
+.ntp5 .terminalMain{padding:14px;min-width:0;border-radius:8px}
+.terminalBreadcrumb{display:flex;align-items:center;gap:6px;min-height:28px;padding:0 0 10px;border-bottom:1px solid var(--border);margin-bottom:12px;color:var(--muted);font-size:10px;letter-spacing:.05em}
+.terminalBreadcrumb strong{color:var(--text);font-size:11px}.terminalBreadcrumb .terminalMode{margin-left:auto}
+.ntp5 .terminalMain>.pineActiveToolbar:first-of-type{background:var(--canvas);border-radius:5px;margin:0 0 10px}
+.ntp5 .controls{gap:6px}.ntp5 .controls label{font-size:10px;font-weight:650}.ntp5 .controls input,.ntp5 .controls select,.ntp5 .controls button{font-size:12px;min-height:32px;padding:7px 9px;border-radius:5px}
+.ntp5 .marketTopbar{margin:10px 0;padding:7px 0;border-block:1px solid var(--border)}
+.ntp5 .quote{align-items:center;margin:13px 0 10px;gap:12px}.ntp5 .quote h1{font-size:21px;letter-spacing:-.03em}.ntp5 .quote strong{font-size:28px}
+.priceChange{font-weight:700;font-size:12px}.up,.ntp5 .up{color:var(--up)}.down,.ntp5 .down{color:var(--down)}
+.priceChange small{font-weight:400;display:inline;font-size:9px}
+.ohlcStrip{display:flex;flex-wrap:wrap;gap:12px;align-items:center;color:var(--text);font-size:11px;font-variant-numeric:tabular-nums;padding:9px 0 7px;margin-top:9px;border-top:1px solid var(--border)}
+.ohlcStrip b{font-size:10px;color:var(--muted);margin-right:3px}.ohlcLast{margin-left:auto;color:var(--muted);font-size:9px;letter-spacing:.04em}
+.ntp5 .chartFrame{border-color:var(--border);border-radius:6px}.ntp5 .chartToolstrip{top:10px}.ntp5 .dataDetails{border-radius:5px}.ntp5 .dataDetails summary{font-size:11px;padding:9px 11px}
+.ntp5 .terminalDraw{margin:7px 0}.ntp5 .terminalDraw .tradeBoxPanel{margin:8px 11px}
+.ntp5 .terminalInspector{padding:13px 11px;position:sticky;top:12px;max-height:calc(100dvh - 24px);overflow-y:auto;scrollbar-width:thin}
+.ntp5 .sidebarHeading{padding:0 0 12px}.ntp5 .sidebarHeading h3,.inspectorSection h3{font-size:10px;letter-spacing:.1em;color:var(--muted);font-weight:800;margin:0}
+.watchHead{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);padding:10px 4px 2px;letter-spacing:.06em}
+.ntp5 .watchItem.current{background:var(--inset);border-radius:5px}.ntp5 .watchItem .watchSymbol{display:flex;align-items:center;justify-content:space-between;gap:5px;border-color:transparent;background:transparent;padding:8px 5px}
+.watchPrice{font-size:11px;text-align:right;white-space:nowrap}.watchPrice small{display:block;font-size:10px;margin-top:3px}.ntp5 .watchItem .watchRemove{width:25px;background:transparent;border-color:transparent;font-size:13px;padding:0}
+.ntp5 .watchHint{font-size:10px;line-height:1.5}.inspectorSection{border-top:1px solid var(--border);padding:14px 0 5px;margin-top:13px}
+.inspectorSection h3{margin:0 0 10px}.inspectorSection dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 6px;margin:12px 0;font-size:11px}
+.inspectorSection dt{color:var(--muted)}.inspectorSection dd{margin:0;text-align:right;max-width:124px;overflow-wrap:anywhere}
+.inspectorSymbol{display:block;font-size:14px}.inspectorQuote{font-size:23px;letter-spacing:-.04em;font-weight:750;margin-top:4px}
+.indicatorPills{display:flex;flex-wrap:wrap;gap:5px}.ntp5 .indicatorPills button,.indicatorPills .pill{display:inline-flex;align-items:center;gap:5px;border-radius:5px;font-size:10px;padding:5px 6px}
+.indicatorPills i{width:6px;height:6px;border-radius:2px}.ntp5 .inspectorAction{width:100%;font-size:11px;margin-top:7px;padding:8px 5px}
+.amber{color:#d49e4d;font-weight:650}.ntp5 .metrics{gap:9px}.ntp5 .metrics>div{border-radius:6px;padding:12px;background:var(--canvas);font-size:11px;color:var(--muted)}.ntp5 .metrics strong{font-size:20px;color:var(--text);letter-spacing:-.03em}
+.ntp5 .indicatorCard,.ntp5 article{border-radius:6px}.ntp5 .terminalFooter{border-top:1px solid var(--border);margin-top:12px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:11px 3px;font-size:10px;letter-spacing:.025em}
+@media(min-width:1700px){.ntp5 .workspaceGrid.ntpDesk{grid-template-columns:minmax(0,1fr) 260px}}
+@media(max-width:1100px){.terminalShell{grid-template-columns:48px minmax(0,1fr)}.ntpRail button span,.railBottom span{display:none}.ntp5 .workspaceGrid.ntpDesk{grid-template-columns:minmax(0,1fr) 204px}.ntp5 .terminalMode{display:none}}
+@media(max-width:780px){.ntp5{padding:0 8px}.ntp5 .appHeader{height:auto;min-height:60px;padding:10px 0;flex-wrap:wrap}.ntp5 .brandBlock small{font-size:8px}.terminalShell,.railCollapsed .terminalShell{grid-template-columns:1fr;gap:6px}.ntpRail{position:static;flex-direction:row;overflow:auto;padding:4px 0;gap:5px}.ntp5 .ntpRail button{width:auto;min-width:36px;justify-content:center;padding:8px}.ntpRail .railToggle,.railBottom{display:none!important}.ntpRail button span{display:block}.ntp5 .workspaceGrid.ntpDesk{grid-template-columns:1fr;gap:8px}.ntp5 .terminalInspector{position:static;max-height:none}.ntp5 .terminalMain{padding:10px}.ntp5 .watchItems{flex-direction:column}.ntp5 .headerActions .compactControl{font-size:10px}.ohlcLast{display:none}}
