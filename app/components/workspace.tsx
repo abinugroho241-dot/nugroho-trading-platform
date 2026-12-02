@@ -33,11 +33,11 @@ import {labelForTab,mainTabs,secondaryTabs} from "../../lib/ui/i18n";
 import {indicatorRules} from "../../lib/strategy/indicator-signals";
 const labels:Record<Interval,string>={"1min":"M1","5min":"M5","15min":"M15","30min":"M30","45min":"M45","1h":"H1","2h":"H2","4h":"H4","8h":"H8","1d":"D1","1w":"W1","1mo":"MN1"};
 const defaultFormula='{"op":"ema","period":10,"source":{"field":"close"}}';
-const tabs=["Market & Chart","Indicators","Pine Editor","Custom Lab","Backtesting","Optimization","Alerts","Research Reports","Version History","System Settings"] as const;
+const tabs=["NHC ESE","Market & Chart","Indicators","Pine Editor","Custom Lab","Backtesting","Optimization","Alerts","Research Reports","Version History","System Settings"] as const;
 type Saved={id:string;name:string;formula:string;created:string};
 const fmt=(x:number|null|undefined,d=2)=>x===null||x===undefined?"—":Number(x).toLocaleString("id-ID",{maximumFractionDigits:d,minimumFractionDigits:d});
 export default function Workspace(){
-  const [tab,setTab]=useState<typeof tabs[number]>("Market & Chart"),[dark,setDark]=useState(true);
+  const [tab,setTab]=useState<typeof tabs[number]>("NHC ESE"),[dark,setDark]=useState(true);
   const [language,setLanguage]=useState<InterfaceLanguage>("id");
   const [chartTimezone,setChartTimezone]=useState<ChartTimezone>("Asia/Jakarta");
   const t=(id:string,en:string)=>language==="id"?id:en;
@@ -90,7 +90,7 @@ export default function Workspace(){
     if(saved&&typeof saved==="object"){
       restoreRef.current=true;
       restoreHistoryView.current={offset:Number.isFinite(saved.viewOffset)?Math.max(0,saved.viewOffset):0,jump:typeof saved.chartJumpDate==="string"?saved.chartJumpDate:""};
-      if(tabs.includes(saved.tab))setTab(saved.tab);
+      // Home opens the native ESE chart; retain all other saved workspace preferences.
       if(typeof saved.dark==="boolean")setDark(saved.dark);
       if(["stock","forex","commodity"].includes(saved.asset))setAsset(saved.asset);
       if(typeof saved.symbol==="string"&&saved.symbol.length<=60)setSymbol(saved.symbol);
@@ -428,6 +428,7 @@ export default function Workspace(){
       </div>
     </header>
     <nav className="navTabs" aria-label="Main navigation">
+      <button type="button" className={tab==="NHC ESE"?"active":""} onClick={()=>setTab("NHC ESE")}>NHC ESE · XAUUSD M1</button>
       {mainTabs.map(name=><button key={name} type="button" className={tab===name?"active":""}
         onClick={()=>setTab(name)}>{labelForTab(name,language)}</button>)}
       <select aria-label={t("Menu lainnya","More menus")} className="moreMenu"
@@ -459,7 +460,11 @@ export default function Workspace(){
         <div className="watchHint">{t("Disimpan di browser ini.","Saved in this browser.")}</div>
       </aside>
     <section className="panel">
-      {tab==="Market & Chart"&&<><form className="controls" onSubmit={loadData}><label>{t("Pasar","Market")}<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>{t("Simbol","Symbol")}<input value={symbol}
+      {tab==="NHC ESE"&&<>
+        <div className="sectionTitleRow"><div><h1>NHC Scalping V1.3 — Equity Stability Engine</h1><small>{t("Indikator native NTP · XAUUSD M1 · grafik historis otomatis","Native NTP indicator · XAUUSD M1 · automatic historical chart")}</small></div><a href="/nhc-ese/index.html" target="_blank" rel="noopener noreferrer">{t("Buka layar penuh","Open full screen")}</a></div>
+        <iframe title="NHC ESE — grafik, indikator dan backtesting" src="/nhc-ese/index.html?embed=1" style={{display:"block",width:"100%",height:"min(1500px, 150vh)",minHeight:640,border:"1px solid var(--border)",borderRadius:9,background:"#0c1421"}} allowFullScreen/>
+      </>}
+      {tab==="Market & Chart"&&<><div className="pineActiveToolbar"><span>NHC Scalping V1.3 ESE · XAUUSD M1</span><button type="button" onClick={()=>setTab("NHC ESE")}>{t("Lihat indikator & grafik","View indicator & chart")}</button></div><form className="controls" onSubmit={loadData}><label>{t("Pasar","Market")}<select value={asset} onChange={e=>{const a=e.target.value as AssetClass;setAsset(a);setExchange("");setProvider("");setSymbol(a==="stock"?"IBM":a==="commodity"?"XAU/USD":"EUR/USD")}}><option value="stock">Stocks</option><option value="forex">Forex</option><option value="commodity">Gold / Commodity</option></select></label><label>{t("Simbol","Symbol")}<input value={symbol}
           onChange={e=>setSymbol(e.target.value)} placeholder="XAU/USD · EUR/USD · BBCA"/></label>
         <button type="button" className={"starToggle"+(starred?" isStarred":"")}
           aria-pressed={starred} title={starred?t("Hapus bintang","Unstar"):t("Tambahkan ke watchlist","Add to watchlist")}
@@ -568,6 +573,7 @@ export default function Workspace(){
             {t("Lihat Grafik","View Chart")}
           </button>
         </div>
+        <div className="indicatorCard" style={{marginBottom:12}}><strong>NHC Scalping V1.3 — Equity Stability Engine</strong><p>{t("Native ESE · 100 pohon HGB · SL 500 / TP 750 · 6 sesi WIB. Tidak perlu impor Pine.","Native ESE · 100 HGB trees · SL 500 / TP 750 · six WIB sessions. No Pine import required.")}</p><button type="button" className="primary" onClick={()=>setTab("NHC ESE")}>{t("Terapkan / Lihat grafik ESE","Apply / View ESE chart")}</button></div>
         {libraryMessage&&<p className="message">{libraryMessage}</p>}
         {library.length>0&&<section className="tradeBoxPanel"><h3>Indikator tersimpan ({library.length})</h3>{library.map(v=><div key={v.id} className="controls"><strong>{v.name}</strong><button onClick={()=>{if(v.kind==="builtin"){setSelected(old=>old.includes(v.indicator)?old:[...old,v.indicator]);setIndicatorPeriods(old=>({...old,[v.indicator]:v.period}));setIndicatorColors(old=>({...old,[v.indicator]:v.color}));setTab("Market & Chart")}else{setPineActive(true);setPineProgram(null);setRuntimePine(null);setRuntimeWindowKey("");restoredPineKey.current="";void applyPineSettings(v);setTab("Market & Chart")}}}>Terapkan</button><button onClick={()=>{const next=library.filter(x=>x.id!==v.id);try{localStorage.setItem(LIBRARY_KEY,JSON.stringify(next));setLibrary(next)}catch{setLibraryMessage("Gagal menyimpan perubahan")}}}>Hapus</button></div>)}</section>}
         <div className="cards">
