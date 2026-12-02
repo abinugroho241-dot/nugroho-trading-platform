@@ -17,7 +17,7 @@ export function advance(previous,incoming,now){
  if(!Number.isFinite(now)||!Array.isArray(incoming)||incoming.some(r=>!validRow(r)||r[0]>=Math.floor(now/60000)))throw Error("INVALID_CONFIRMED_BARS");
  if(previous.version!==VERSION||!Array.isArray(previous.rows)||!Array.isArray(previous.events))throw Error("STATE_VERSION_MISMATCH");
  const map=new Map(previous.rows.map(r=>[r[0],r]));let conflict=previous.conflict;
- for(const r of incoming){const old=map.get(r[0]);if(old&&!same(old,r)&&previous.start!==null){conflict=true;continue}map.set(r[0],r);}
+ for(const r of incoming){const old=map.get(r[0]);if(previous.start!==null){if(old&&!same(old,r)){conflict=true;continue}if(!old&&r[0]+1<=(previous.lastProcessed??0))continue}map.set(r[0],r);}
  const rows=[...map.values()].sort((a,b)=>a[0]-b[0]);
  const h1=new Set(rows.map(r=>Math.floor(r[0]/60))).size-1;
  const last=rows.at(-1)?.[0]??null;
@@ -49,7 +49,7 @@ export function advance(previous,incoming,now){
  }
  if(result.open)candidates.push(stamp(result.open.side===1?"BUY":"SELL",result.open,result.open.entryTime,now));
  candidates.sort((a,b)=>a.minute-b.minute||((a.kind==="TP"||a.kind==="SL")?-1:1));
- const known=new Set(previous.events.map(e=>e.id)),newEvents=candidates.filter(e=>e.minute>(previous.lastProcessed??0)&&!known.has(e.id));
+ const known=new Set(previous.events.map(e=>e.id)),newEvents=candidates.filter(e=>e.minute>(previous.lastProcessed??0)&&!known.has(e.id)).map(e=>({...e,fresh:e.fresh&&!gap&&fresh}));
  // Replay during a missed window is explicitly marked recovered, never re-announced as fresh.
  const events=[...previous.events,...newEvents].slice(-500);
  const state={...base,lastProcessed:Math.max(previous.lastProcessed??0,safe.at(-1)[0]+1),events};
