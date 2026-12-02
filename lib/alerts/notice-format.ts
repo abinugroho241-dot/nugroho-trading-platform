@@ -15,5 +15,5 @@ export function noticeFormat(e:NoticeEvent,test=false){
 }
 export function freshNotices(status:string,events:NoticeEvent[],seen:Set<string>,now:number){
  if(status!=="MONITORING_SIMULATION")return [];
- return events.filter(e=>e.fresh&&!seen.has(e.id)&&now-e.minute*60000>=0&&now-e.minute*60000<=120000).filter(e=>{try{noticeFormat(e);seen.add(e.id);return true}catch{return false}});
+ return events.filter(e=>e.fresh&&!seen.has(e.id)&&now-e.minute*60000>=0&&now-e.minute*60000<=120000).filter(e=>{if(seen.has(e.id))return false;try{noticeFormat(e);seen.add(e.id);return true}catch{return false}});
 }
