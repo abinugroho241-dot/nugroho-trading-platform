@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Nugroho Trading Platform",
+  title: "NTP 5.0 — Professional Trading Terminal",
   description: "Platform riset trading pribadi berbasis cloud",
 };
 
