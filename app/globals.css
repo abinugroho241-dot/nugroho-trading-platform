@@ -372,3 +372,18 @@ footer{padding:15px 2px;font-size:10px}
  .ntp5 .chartMarketReadout~.chartCanvas{height:clamp(340px,60dvh,480px)!important}
  .ntp5 .chartFullscreen:fullscreen .chartCanvas{height:calc(100dvh - 124px)!important}
 }
+
+/* NTP 5.1 — Browser ESE monitor */
+.eseLivePanel{background:var(--canvas);border:1px solid var(--border);padding:12px;border-radius:7px;margin:10px 0 12px;min-width:0}
+.eseLivePanel.compact{padding:8px;border:0;margin:0;background:transparent}
+.eseLiveHeading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.eseLiveHeading>strong{font-size:11px;letter-spacing:.06em}
+.eseLiveHeading>span{font-size:11px;font-weight:700}.eseLivePanel small{display:block;font-size:10px;line-height:1.5}
+.eseLivePanel p{font-size:11px;line-height:1.55;color:var(--muted);margin:8px 0}
+.eseWarmup{display:flex;justify-content:space-between;gap:8px;font-size:11px;font-weight:650;margin:10px 0 4px}
+.eseLivePanel progress{width:100%;height:7px;display:block;accent-color:var(--accent);margin-bottom:6px}
+.esePosition{padding:10px;background:var(--inset);border:1px solid var(--border);border-radius:5px;margin:9px 0}
+.esePosition dl{display:grid;grid-template-columns:1fr auto;gap:5px;margin:6px 0 0;font-size:11px}.esePosition dd{margin:0;text-align:right;font-weight:700}
+.eseHistory{border-top:1px solid var(--border);padding:9px 0 7px;margin-top:9px}.eseHistory h4{font-size:10px;color:var(--muted);margin:0 0 8px;letter-spacing:.06em}
+.eseEvent{display:grid;grid-template-columns:1fr auto;gap:4px;border-bottom:1px solid var(--border);padding:6px 0;font-size:11px}.eseEvent small{grid-column:1/-1}
+.eseMonitorStrip{display:flex;align-items:center;flex-wrap:wrap;gap:8px;border:1px solid var(--border);background:var(--inset);padding:7px 9px;border-radius:5px;margin:7px 0;font-size:11px}.eseMonitorStrip button{margin-left:auto;padding:6px 9px;font-size:11px}
