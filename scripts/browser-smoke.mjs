@@ -189,6 +189,7 @@ if ta.crossunder(fastMA,slowMA)
   await savedSelector.selectOption("native:CCI");
   await page.getByRole("button",{name:"Backtest indikator terpilih"}).click();
   await page.getByText(/Plot: CCI · 121 candle/).waitFor({timeout:20000});
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem("ntp-saved-backtest-v1")||"{}").choice==="native:CCI",null,{timeout:5000});
 
   // Native Pine drawing objects must appear on the actual chart, not merely in the worker.
   await page.locator(".navTabs button").filter({hasText:"Pine Editor"}).click();
@@ -224,11 +225,12 @@ if ta.crossunder(fastMA,slowMA)
   assert.ok(await page.locator(".tradeLine.entry").count()>0,"manual Entry did not survive reload");
   assert.match(await page.locator(".pineActiveToolbar").innerText(),/BOS\/CHoCH Native Drawings/);
   await page.locator(".navTabs button").filter({hasText:/Backtest/}).click();
+  await page.waitForFunction(()=>document.querySelector('select[aria-label="Saved backtest indicator"]')?.value==="native:CCI",null,{timeout:10000});
   assert.equal(await page.getByRole("combobox",{name:"Saved backtest indicator"}).inputValue(),"native:CCI");
   assert.ok((await page.getByRole("combobox",{name:"Saved backtest indicator"}).innerText()).includes("EMA Cross Demo"));
 
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
-  console.log("BROWSER_SMOKE_PASS: draggable Entry, live tick clock, manual settings, fullscreen, Pine strategy and native box label line chart overlays");
+  console.log("BROWSER_SMOKE_PASS: saved indicator library, saved Pine backtest, CCI backtest, reload restores active Pine drawings, theme, trade box, selected backtest, plus earlier chart tests");
 }finally{
   if(browser)await browser.close();
   server.kill("SIGTERM");
