@@ -37,7 +37,7 @@ const tabs=["NHC ESE","Market & Chart","Indicators","Pine Editor","Custom Lab","
 type Saved={id:string;name:string;formula:string;created:string};
 const fmt=(x:number|null|undefined,d=2)=>x===null||x===undefined?"—":Number(x).toLocaleString("id-ID",{maximumFractionDigits:d,minimumFractionDigits:d});
 export default function Workspace(){
-  const [tab,setTab]=useState<typeof tabs[number]>("NHC ESE"),[dark,setDark]=useState(true);
+  const [tab,setTab]=useState<typeof tabs[number]>("Market & Chart"),[dark,setDark]=useState(true);
   const [language,setLanguage]=useState<InterfaceLanguage>("id");
   const [chartTimezone,setChartTimezone]=useState<ChartTimezone>("Asia/Jakarta");
   const t=(id:string,en:string)=>language==="id"?id:en;
@@ -90,7 +90,7 @@ export default function Workspace(){
     if(saved&&typeof saved==="object"){
       restoreRef.current=true;
       restoreHistoryView.current={offset:Number.isFinite(saved.viewOffset)?Math.max(0,saved.viewOffset):0,jump:typeof saved.chartJumpDate==="string"?saved.chartJumpDate:""};
-      // Home opens the native ESE chart; retain all other saved workspace preferences.
+      // Home opens the original Market & Chart; retain other saved workspace preferences.
       if(typeof saved.dark==="boolean")setDark(saved.dark);
       if(["stock","forex","commodity"].includes(saved.asset))setAsset(saved.asset);
       if(typeof saved.symbol==="string"&&saved.symbol.length<=60)setSymbol(saved.symbol);
