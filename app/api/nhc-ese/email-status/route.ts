@@ -12,6 +12,6 @@ export async function GET(){
   const r=await fetch(u,{headers:{Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(5000),redirect:"error"});
   if(!r.ok)throw Error("MONITOR_UNREACHABLE");const s=await r.json();
   const age=Date.now()-Number(s.heartbeat),fresh=Number.isFinite(age)&&age>=0&&age<90000;
-  return Response.json({emailConfigured:s.emailConfigured===true,monitorActive:fresh&&s.monitorActive===true,deliveryVerified:s.deliveryVerified===true,reason:fresh?String(s.reason).slice(0,100):"MONITOR_HEARTBEAT_STALE",provider:String(s.provider).slice(0,40),heartbeat:fresh?s.heartbeat:null},{headers});
+  return Response.json({emailConfigured:s.emailConfigured===true,monitorActive:fresh&&s.monitorActive===true,deliveryVerified:s.deliveryVerified===true,reason:fresh?String(s.reason).slice(0,100):"MONITOR_HEARTBEAT_STALE",provider:String(s.provider).slice(0,40),heartbeat:fresh?s.heartbeat:null,view:s.view??null,candles:Array.isArray(s.candles)?s.candles.slice(-600):[],accepted:Number.isSafeInteger(s.accepted)?s.accepted:0},{headers});
  }catch{return Response.json({...fallback,reason:"CLOUD_MONITOR_UNREACHABLE"},{headers})}
 }
