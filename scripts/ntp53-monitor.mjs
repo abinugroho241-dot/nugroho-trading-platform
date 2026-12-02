@@ -4,14 +4,16 @@ import {dirname,resolve} from "node:path";
 import {createServer} from "node:http";
 import {timingSafeEqual} from "node:crypto";
 import {cloudStep,deliverPending} from "../lib/alerts/cloud-core.mjs";
+import {oandaFeed,biquoteFeed} from "../lib/market/cloud-feed.mjs";
 const provider=process.env.NTP_FEED_PROVIDER??"hfm-mt5",feed=process.env.NTP_FEED_FILE;
+const native=["biquote","oanda-practice-mid"].includes(provider)&&!feed;
 const path=resolve(process.env.NTP_MONITOR_STATE??"./private/ntp53-state.json");
 const token=process.env.NTP_MONITOR_TOKEN,apiKey=process.env.RESEND_API_KEY,recipient=process.env.NTP_ALERT_EMAIL,sender=process.env.NTP_ALERT_FROM??"NTP Signal Alert <onboarding@resend.dev>";
-if(!feed||!token||token.length<32||!["hfm-mt5","dukascopy-bid","biquote"].includes(provider))throw Error("CONFIGURE_FEED_AND_MONITOR_TOKEN");
+if((!feed&&!native)||!token||token.length<32||!["hfm-mt5","dukascopy-bid","biquote","oanda-practice-mid"].includes(provider))throw Error("CONFIGURE_FEED_AND_MONITOR_TOKEN");
 await mkdir(dirname(path),{recursive:true,mode:0o700});
 const lock=await open(path+".lock","wx",0o600); // exclusive process; inspect stale lock before restart
 let state=null,heartbeat=null,error=null,stopping=false;
-try{state=JSON.parse(await readFile(path,"utf8"))}catch(e){if(e.code!=="ENOENT")throw e}
+try{state=JSON.parse(await readFile(path,"utf8"));if(state.provider!==provider)throw Error("STATE_PROVIDER_MISMATCH")}catch(e){if(e.code!=="ENOENT"){await lock.close();await unlink(path+".lock");throw e}}
 async function persist(s){await writeFile(path+".tmp",JSON.stringify(s),{mode:0o600});await rename(path+".tmp",path)}
 const configured=Boolean(apiKey?.startsWith("re_")&&recipient&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient));
 async function send(m){
@@ -30,7 +32,9 @@ const server=createServer((req,res)=>{
 server.listen(Number(process.env.NTP_MONITOR_PORT??8787),"127.0.0.1"); // TLS reverse proxy required for remote access
 async function tick(){
  try{
-  const series=JSON.parse(await readFile(feed,"utf8")),now=Date.now();
+  const bootstrap=(state?.engine.rows.length??0)<9000;
+  const series=native?(provider==="biquote"?await biquoteFeed():await oandaFeed({account:process.env.OANDA_PRACTICE_ACCOUNT,token:process.env.OANDA_PRACTICE_TOKEN,bootstrap})):JSON.parse(await readFile(feed,"utf8"));
+  const now=Date.now();
   if(!Number.isFinite(series.generatedAt)||Math.abs(now-series.generatedAt)>90000)throw Error("FEED_FILE_STALE");
   const next=cloudStep(state,series,now,provider);await persist(next);state=next;
   heartbeat=now;error=null;
