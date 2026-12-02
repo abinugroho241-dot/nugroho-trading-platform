@@ -3,6 +3,7 @@ import {useState,useMemo,useEffect,useRef} from "react";
 import Chart,{type Trace} from "./chart";
 import PineEditor from "./pine-editor";
 import SavedBacktest from "./saved-backtest";
+import SignalValidation from "./signal-validation";
 import {LIBRARY_KEY,readIndicatorLibrary,upsertIndicator,type SavedIndicator} from "../../lib/indicators/saved-library";
 import PineSettingsDialog,{type PineStyle,type PineSettingsValue} from "./pine-settings-dialog";
 import {compilePineSubset,DEFAULT_PINE} from "../../lib/indicators/pine-subset";
@@ -594,6 +595,7 @@ export default function Workspace(){
           </div>
           <span className="modeChip">{t("SIMULASI","SIMULATION")}</span>
         </div>
+        <SignalValidation active={pineActive?{source:pineSource,inputs:pineInputValues}:undefined} library={library}/>
         <SavedBacktest candles={researchCandles} library={library} formulas={versions} periods={indicatorPeriods}
           activePine={pineActive?{source:pineSource,inputs:pineInputValues}:undefined} language={language}
           config={{rule,direction,fast,slow,period,allocationPct:allocation,stopPct:stop,targetPct:target,feeBps:fee,spreadBps:spread,slippageBps:slippage}}/>

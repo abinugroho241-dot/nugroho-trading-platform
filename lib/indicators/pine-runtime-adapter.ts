@@ -10,6 +10,7 @@ export type RuntimePineResult={
   name:string;plots:RuntimePinePlot[];signals:RuntimePineSignal[];
   strategyMetrics?:{netProfit:number;winRate:number;profitFactor:number;maxDrawdown:number;totalTrades:number};
   observations:number;
+  auditSignals?:RuntimePineSignal[];
   drawings:PineDrawings;
   warnings?:string[];
   caveat:string;
@@ -72,9 +73,11 @@ export function runPineRuntime(
   // Third-party Pine may classify indicator plotshapes as SELL. These are annotations,
   // not simulated broker orders. Only expose strategy-engine order signals.
   const orderSignals=result.executionResult?.strategy?.signals;
-  const signals=(Array.isArray(orderSignals)?orderSignals:[]).slice(0,1500).flatMap(s=>
+  const auditSignals=(Array.isArray(orderSignals)?orderSignals:[]).flatMap(s=>
     Number.isFinite(s.timestamp)&&["BUY","SELL","CLOSE"].includes(s.type)?
       [{time:s.timestamp,type:s.type,reason:String(s.reason||"").slice(0,70),price:s.price}]:[]);
+  const signals=auditSignals.slice(-1500);
+  if(Array.isArray(orderSignals)&&auditSignals.length!==orderSignals.length)warnings.push("Sebagian fill runtime tidak valid; audit tidak lengkap.");
   const raw=result.strategyMetrics;
   const metrics=raw?{
     netProfit:Number(raw.netProfit),winRate:Number(raw.winRate)*100,
@@ -96,7 +99,7 @@ export function runPineRuntime(
   }
   return {
     name:result.strategyName||"Pine",
-    plots,signals,strategyMetrics:metrics,observations:bars.length,drawings,warnings,
+    plots,signals,auditSignals,strategyMetrics:metrics,observations:bars.length,drawings,warnings,
     caveat:"Pine OHLC simulator (research only). Same-close market orders supported; one net position, absolute TP/SL, approximate intrabar path. TradingView parity and costs not guaranteed; 5,000-bar limit."
   };
 }
