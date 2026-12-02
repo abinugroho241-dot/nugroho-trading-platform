@@ -9,7 +9,9 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "check": "npm run typecheck && npm run build",
-    "smoke:market": "node --experimental-strip-types scripts/market-smoke.mjs"
+    "smoke:market": "node --experimental-strip-types scripts/market-smoke.mjs",
+    "postinstall": "node scripts/install-pine-compat.mjs",
+    "pretest": "node scripts/install-pine-compat.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

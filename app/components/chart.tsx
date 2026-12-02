@@ -104,9 +104,9 @@ export default function Chart({
          .slice(-350).sort((a,b)=>a.time-b.time)
          .map(signal=>({
            time:signal.time as UTCTimestamp,
-           position:signal.type==="BUY"?"belowBar" as const:"aboveBar" as const,
-           shape:signal.type==="BUY"?"arrowUp" as const:signal.type==="SELL"?"arrowDown" as const:"circle" as const,
-           color:signal.type==="BUY"?"#34d399":signal.type==="SELL"?"#fb7185":"#fbbf24",
+           position:signal.type==="BUY"||signal.type==="CLOSE"&&signal.reason==="SELL EXIT"?"belowBar" as const:"aboveBar" as const,
+           shape:signal.type==="BUY"||signal.type==="CLOSE"&&signal.reason==="SELL EXIT"?"arrowUp" as const:"arrowDown" as const,
+           color:signal.type==="BUY"?"#22c55e":signal.type==="SELL"?"#ef4444":"#a855f7",
            text:signal.reason.slice(0,18),size:1
          }));
        if(markers.length)createSeriesMarkers(s,markers);
@@ -282,7 +282,7 @@ export default function Chart({
      </div>
    </div>}
    <div className="chartCanvas" ref={container} style={{height:chartHeight}}/>
-   {!oscillator&&pinePixels.trades.map(trade=><div key={"trade_"+trade.id}
+   {!oscillator&&pinePixels.boxes.length===0&&pinePixels.trades.map(trade=><div key={"trade_"+trade.id}
      className={"pineRealizedTrade"+(trade.positive?" positive":" negative")}
      data-pine-trade={trade.id}
      style={{left:trade.left,top:trade.top,width:trade.width,height:trade.height}}

@@ -213,3 +213,14 @@ export function bindPineNamedRuntimeArgs(source:string):string{
  for(const r of replacements.reverse())output=output.slice(0,r.start)+r.text+output.slice(r.end);
  return output;
 }
+
+export function pineExecutionConfig(source:string){
+ const fields=inspectPineProperties(source);
+ const get=(key:string)=>fields.find(x=>x.key===key)?.value;
+ return {capital:numeric(get("initial_capital"))??100000,onClose:get("process_orders_on_close")==="true",
+  defaultQty:numeric(get("default_qty_value"))??1};
+}
+export function bindPineClosedTradeAccessors(source:string):string{
+ return source.replace(/\/\/[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\bstrategy\.closedtrades\.(entry_time|exit_time|entry_id|exit_id|profit|entry_price|exit_price|size|entry_bar_index|exit_bar_index)\s*(?=\()/g,
+  (token,field)=>field?"strategy.ntp_"+field:token);
+}

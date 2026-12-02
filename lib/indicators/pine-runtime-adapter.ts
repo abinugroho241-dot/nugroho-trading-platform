@@ -1,11 +1,11 @@
 import {normalizePineTimestampLiterals,normalizePineRuntimeTimeAndHistory} from "./pine-compat.ts";
-import {bindPineInputIds,bindPineNamedRuntimeArgs} from "./pine-parameters.ts";
+import {bindPineInputIds,bindPineNamedRuntimeArgs,bindPineClosedTradeAccessors,pineExecutionConfig} from "./pine-parameters.ts";
 import type {Candle} from "../market/types";
 import {PineScriptRunner} from "@quanttrade/pinescript";
 import {normalizePineDrawings,normalizePinePlotshapeLabels,type PineDrawings} from "./pine-visuals.ts";
 
 export type RuntimePinePlot={name:string;color:string;width:number;values:(number|null)[]};
-export type RuntimePineSignal={time:number;type:"BUY"|"SELL"|"CLOSE";reason:string};
+export type RuntimePineSignal={time:number;type:"BUY"|"SELL"|"CLOSE";reason:string;price?:number};
 export type RuntimePineResult={
   name:string;plots:RuntimePinePlot[];signals:RuntimePineSignal[];
   strategyMetrics?:{netProfit:number;winRate:number;profitFactor:number;maxDrawdown:number;totalTrades:number};
@@ -39,11 +39,11 @@ export function runPineRuntime(
     throw Error("NON_MONOTONIC_PINE_CANDLES");
   let stepMs=Infinity;
   for(let i=1;i<bars.length;i++)stepMs=Math.min(stepMs,(bars[i].time-bars[i-1].time)*1000);
-  const normalizedSource=bindPineNamedRuntimeArgs(bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineTimestampLiterals(source),stepMs)));
+  const normalizedSource=bindPineClosedTradeAccessors(bindPineNamedRuntimeArgs(bindPineInputIds(normalizePineRuntimeTimeAndHistory(normalizePineTimestampLiterals(source),stepMs))));
   const warnings:string[]=[];
-  if(/\bprocess_orders_on_close\s*=\s*true\b/.test(source))warnings.push("process_orders_on_close: runtime MIT mengeksekusi order pada bar berikutnya; hasil tidak identik TradingView.");
-  if(/\bstrategy\.closedtrades\.[A-Za-z_]\w*\s*\(/.test(source))warnings.push("Accessor strategy.closedtrades.* belum lengkap; tabel analyzer dalam Pine belum tervalidasi.");
-  if(/\binitial_capital\s*=/.test(source))warnings.push("Runtime MIT menggunakan modal internal; properti modal Pine belum terverifikasi.");
+  if(/\b(?:commission_value|slippage)\s*=\s*(?!0(?:\D|$))/.test(source))warnings.push("Komisi/slippage Pine belum diterapkan oleh simulator OHLC.");
+  if(/\bpyramiding\s*=\s*[1-9]/.test(source))warnings.push("Simulator saat ini hanya mendukung satu posisi bersih (pyramiding=0).");
+  if(/\bstrategy\.closedtrades\./.test(normalizedSource))warnings.push("Sebagian accessor closedtrades belum didukung.");
   const validation=PineScriptRunner.validate(normalizedSource);
   if(!validation.valid)throw Error("PINE_COMPILATION: "+validation.errors.slice(0,4).join(" | ").slice(0,900));
   // Upstream may log rather than throw a per-bar error. Capture reported errors in
@@ -56,7 +56,7 @@ export function runPineRuntime(
         if(warnings.length<12)warnings.push(args.map(v=>v instanceof Error?v.message:String(v)).join(" ").slice(0,300));
       }else originalError(...args);
     };
-    result=PineScriptRunner.run(normalizedSource,bars,inputs);
+    result=PineScriptRunner.run(normalizedSource,bars,{...inputs,__ntpStrategyConfig:pineExecutionConfig(source)});
   }finally{console.error=originalError}
   if(!result.success)throw Error("PINE_RUNTIME: "+result.errors.slice(0,4).join(" | ").slice(0,900));
   const index=new Map(bars.map((b,i)=>[b.time,i]));
@@ -74,10 +74,10 @@ export function runPineRuntime(
   const orderSignals=result.executionResult?.strategy?.signals;
   const signals=(Array.isArray(orderSignals)?orderSignals:[]).slice(0,1500).flatMap(s=>
     Number.isFinite(s.timestamp)&&["BUY","SELL","CLOSE"].includes(s.type)?
-      [{time:s.timestamp,type:s.type,reason:String(s.reason||"").slice(0,70)}]:[]);
+      [{time:s.timestamp,type:s.type,reason:String(s.reason||"").slice(0,70),price:s.price}]:[]);
   const raw=result.strategyMetrics;
   const metrics=raw?{
-    netProfit:Number(raw.netProfit),winRate:Number(raw.winRate),
+    netProfit:Number(raw.netProfit),winRate:Number(raw.winRate)*100,
     profitFactor:Number(raw.profitFactor),maxDrawdown:Number(raw.maxDrawdown),
     totalTrades:Number(raw.totalTrades)
   }:undefined;
@@ -97,6 +97,6 @@ export function runPineRuntime(
   return {
     name:result.strategyName||"Pine",
     plots,signals,strategyMetrics:metrics,observations:bars.length,drawings,warnings,
-    caveat:"Experimental MIT Pine execution. Not TradingView parity. Research only; 5,000-bar limit, historical data source and broker assumptions differ."
+    caveat:"Pine OHLC simulator (research only). Same-close market orders supported; one net position, absolute TP/SL, approximate intrabar path. TradingView parity and costs not guaranteed; 5,000-bar limit."
   };
 }
