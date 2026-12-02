@@ -10,6 +10,8 @@ import {compilePineSubset,DEFAULT_PINE} from "../../lib/indicators/pine-subset";
 import {executePineWorker} from "../../lib/indicators/pine-worker-client";
 import {inspectPineInputs} from "../../lib/indicators/pine-parameters";
 import {mergeConfirmedHistory} from "../../lib/market/confirmed-history";
+import {historyKey} from "../../lib/market/history-store-core";
+import {listHistory,loadHistory,type HistoryManifest} from "../../lib/market/history-store";
 import type {RuntimePineResult} from "../../lib/indicators/pine-runtime-adapter";
 import TradeBoxControls from "./trade-box-controls";
 import {runPineSubset,type PineProgram} from "../../lib/indicators/pine-subset";
@@ -176,7 +178,34 @@ export default function Workspace(){
   }
   const live=useLiveMarket(series,liveEnabled);
   const allCandles=useMemo(()=>series?.provider==="biquote"?live.confirmedCandles??series.candles:series?.candles??[],[series,live.confirmedCandles]);
-  useEffect(()=>{if(ready&&series)void writeWorkspaceSeries({...series,candles:allCandles}).catch(()=>{})},[ready,series,allCandles]);
+  const [historyCatalog,setHistoryCatalog]=useState<HistoryManifest[]>([]);
+  const [storageStatus,setStorageStatus]=useState("Memeriksa penyimpanan lokal…");
+  const [storageBusy,setStorageBusy]=useState(false);
+  useEffect(()=>{if(ready)void listHistory().then(setHistoryCatalog).catch(e=>setStorageStatus("ERROR — "+String(e)))},[ready]);
+  useEffect(()=>{
+    if(!ready||!series||!allCandles.length)return;
+    let active=true;
+    setStorageStatus("Menyimpan histori…");
+    void writeWorkspaceSeries({...series,candles:allCandles}).then(m=>{
+      if(active){
+       setHistoryCatalog(old=>[m,...old.filter(x=>x.key!==m.key)]);
+       setStorageStatus("TERSIMPAN LOKAL — "+m.count.toLocaleString("id-ID")+" candle");
+      }
+    }).catch(e=>{if(active)setStorageStatus("GAGAL SIMPAN — "+(e instanceof Error?e.message:String(e)))});
+    return()=>{active=false};
+  },[ready,series,allCandles]);
+  async function openStoredHistory(key:string){
+    if(busy||researchBusy||storageBusy)return;
+    setStorageBusy(true);
+    try{
+      const stored=await loadHistory(key,"archive");
+      if(!stored)throw Error("Arsip tidak ditemukan");
+      setLiveEnabled(false);setSeries(stored);setAsset(stored.asset);setSymbol(stored.symbol);setTimeframe(stored.interval);setExchange(stored.exchange??"");setProvider("");
+      setStartDate("");setEndDate("");setViewOffset(0);setChartJumpDate("");setResult(null);setAdvanced(null);setOptim(null);setWalk(null);setDiagnosis(null);
+      setMessage("ARSIP LOKAL — "+stored.provider+" · "+stored.candles.length.toLocaleString("id-ID")+" candle · tidak live");
+    }catch(e){setStorageStatus("ERROR — "+(e instanceof Error?e.message:String(e)))}
+    finally{setStorageBusy(false)}
+  }
   const [viewOffset,setViewOffset]=useState(0),[chartJumpDate,setChartJumpDate]=useState("");
   useEffect(()=>{if(!series)return;if(restoreHistoryView.current){setViewOffset(Math.min(restoreHistoryView.current.offset,Math.max(0,series.candles.length-1)));setChartJumpDate(restoreHistoryView.current.jump);restoreHistoryView.current=null}else{setViewOffset(0);setChartJumpDate("")}},[series]);
   useEffect(()=>{if(ready){try{
@@ -195,7 +224,7 @@ export default function Workspace(){
   }
   const historyAudit=useMemo(()=>series&&series.candles.length?auditHistory(series.candles,series.interval):null,[series]);
   const researchCandles=useMemo(()=>allCandles.filter(c=>(!startDate||c.date.slice(0,10)>=startDate)&&(!endDate||c.date.slice(0,10)<=endDate)),[allCandles,startDate,endDate]);
-  const isBiquoteLive=series?.provider==="biquote";
+  const isBiquoteLive=series?.provider==="biquote"&&!series.offline;
   const isHistoricalSource=Boolean(series&&!isBiquoteLive);
   const activeMarketMode=isBiquoteLive?"LIVE · BIQUOTE":isHistoricalSource?"HISTORI · TIDAK LIVE":"BELUM DIMUAT";
   const liveStatusLabel=isHistoricalSource?"TIDAK BERLAKU UNTUK HISTORI":live.state;
@@ -273,7 +302,7 @@ export default function Workspace(){
   const researchFrom=researchCandles[0]?.date,researchTo=researchCandles.at(-1)?.date;
   function equityChart(equity:{date:string;value:number}[]){const step=Math.max(1,Math.ceil(equity.length/2000));const indices=Array.from({length:Math.ceil(equity.length/step)},(_,i)=>i*step);if(indices.at(-1)!==equity.length-1)indices.push(equity.length-1);return {candles:indices.map(i=>researchCandles[i]).filter(Boolean),traces:[{name:"Equity",values:indices.map(i=>equity[i]?.value??null)}]}}
   async function loadData(e?:React.FormEvent, override?:{asset:AssetClass;symbol:string;interval:Interval;provider:string;exchange?:string},restore=false){e?.preventDefault();if(busy||researchBusy)return;setBusy(true);if(!restore){setStartDate("");setEndDate("");}setMessage("Mengambil data asli dari provider…");setResult(null);setOptim(null);setWalk(null);setDiagnosis(null);setAdvanced(null);setAlertReport("");setCustomTrace(null);try{const requested=override??{asset,symbol,interval:timeframe,provider};const params=new URLSearchParams({asset:requested.asset,symbol:requested.symbol,interval:requested.interval,...(requested.asset==="stock"&&(requested.exchange??exchange)?{exchange:requested.exchange??exchange}:{}),...(requested.provider?{provider:requested.provider}:{})});const r=await fetch("/api/preview/market?"+params,{cache:"no-store"});const j=await r.json();if(!r.ok||!j.data)throw Error(j.error??"DATA_UNAVAILABLE");let next=j.data as HistoricalSeries;
-    if(next.provider==="biquote")try{const cached=await readWorkspaceSeries();if(cached?.provider===next.provider&&cached.asset===next.asset&&cached.symbol===next.symbol&&cached.interval===next.interval)next={...next,candles:mergeConfirmedHistory(cached.candles,next.candles,next.currentCandle?.date)}}catch{}
+    if(next.provider==="biquote")try{const cached=await loadHistory(historyKey(next),"recent")??await readWorkspaceSeries();if(cached?.provider===next.provider&&cached.asset===next.asset&&cached.symbol===next.symbol&&cached.interval===next.interval)next={...next,candles:mergeConfirmedHistory(cached.candles,next.candles,next.currentCandle?.date)}}catch{}
     setSeries(next);if(override){setAsset(override.asset);setSymbol(override.symbol);setTimeframe(override.interval);setExchange(override.exchange??"");setProvider(override.provider);if(!restore)setLiveEnabled(true);setHistoryProgress("");setViewOffset(0);setChartJumpDate("");}setMessage("CONNECTED — "+labels[j.data.interval as Interval]+" dari "+j.data.provider+" berhasil dimuat."+(j.data.indicative?" Harga indikatif dari feed broker, bukan harga resmi bursa.":""));}catch(e){setSeries(null);const code=e instanceof Error?e.message:"DATA_UNAVAILABLE";setMessage(code==="TWELVE_DATA_KEY_MISSING"?"NOT CONNECTED — provider Twelve Data belum diaktifkan. IDX, bursa MIC dan timeframe tertentu membutuhkan kredensial serta lisensi yang sesuai.":code==="PROVIDER_ENTITLEMENT_REQUIRED"?"ERROR — simbol/timeframe memerlukan lisensi provider.":"ERROR — "+code+". Tidak ada data simulasi.");}finally{setBusy(false)}}
   async function importHistory(fileList:FileList|null){
     if(!fileList?.length||busy||researchBusy)return;
@@ -292,7 +321,7 @@ export default function Workspace(){
         worker.onerror=()=>{worker.terminate();reject(Error("Data worker failed"))};
         worker.postMessage({files:payload,asset,symbol,interval:timeframe,exchange:asset==="stock"&&exchange?exchange:undefined})
       });
-      setSeries(value);setResult(null);setAdvanced(null);setOptim(null);setWalk(null);
+      setSeries({...value,archiveId:crypto.randomUUID(),offline:true});setLiveEnabled(false);setResult(null);setAdvanced(null);setOptim(null);setWalk(null);
       setCustomTrace(null);setDiagnosis(null);setStartDate("");setEndDate("");
       setMessage("IMPORTED — "+value.candles.length.toLocaleString("id-ID")+" candle dari "+
         value.sourceFiles+" file; "+value.overlappingRows+" duplikasi identik digabung. "+
@@ -339,7 +368,7 @@ export default function Workspace(){
         interval:"1min",dataType:"HISTORICAL_INTRADAY",timezone:"UTC",
         candles:full,indicative:true,imported:true
       };
-      setSeries(gold);setAsset("commodity");setSymbol("XAU/USD");setTimeframe("1min");
+      setSeries({...gold,offline:true});setLiveEnabled(false);setAsset("commodity");setSymbol("XAU/USD");setTimeframe("1min");
       setExchange("");setProvider("");setStartDate("");setEndDate("");
       setResult(null);setOptim(null);setWalk(null);setAdvanced(null);
       setDiagnosis(null);setCustomTrace(null);
@@ -368,8 +397,8 @@ export default function Workspace(){
       void (async()=>{
         try{
           const cached=await readWorkspaceSeries();
-          if(cached&&cached.asset===asset&&cached.symbol===symbol&&cached.interval===timeframe&&cached.provider!=="biquote"){
-            setSeries(cached);setMessage("Workspace dipulihkan · "+cached.provider);return;
+          if(cached&&cached.asset===asset&&cached.symbol===symbol&&cached.interval===timeframe&&(cached.provider!=="biquote"||cached.offline)){
+            setSeries(cached);if(cached.offline)setLiveEnabled(false);setMessage("Workspace dipulihkan · "+cached.provider);return;
           }
         }catch{/* restore provider request below */}
         void loadData(undefined,{asset,symbol,interval:timeframe,provider,exchange},true);
@@ -384,8 +413,8 @@ export default function Workspace(){
   const summary=(r:Result)=><div className="metrics"><div>Return <strong>{fmt(r.totalReturnPct)}%</strong></div><div>Max drawdown <strong>{fmt(r.maxDrawdownPct)}%</strong></div><div>Win rate <strong>{fmt(r.winRatePct)}{r.winRatePct===null?"":"%"}</strong></div><div>Profit factor <strong>{fmt(r.profitFactor)}</strong></div><div>Closed trades <strong>{r.trades.length}</strong></div><div>Observasi <strong>{r.observations}</strong></div></div>;
   return <main className={dark?"workspace":"workspace light"}>
     <header className="appHeader">
-      <div className="brandBlock"><span className="brand">NTP <b>3.0</b></span>
-        <small>{t("Terminal Analisis Pasar","Market Research Terminal")}</small>
+      <div className="brandBlock"><span className="brand">NTP <b>4.0</b></span>
+        <small>{t("Historical Storage Preview 1","Historical Storage Preview 1")}</small>
       </div>
       <div className="headerActions">
         <label className="compactControl">{t("Bahasa","Language")}
@@ -453,6 +482,12 @@ export default function Workspace(){
         </label>
         {series&&<small>{allCandles.length.toLocaleString("id-ID")} candles · {series.provider}</small>}
       </div>
+      <details className="dataDetails" open={undefined}><summary>Historical Storage 4.0 · {historyCatalog.length} dataset</summary>
+        <p className="message" role="status">{storageStatus}</p>
+        <p className="subtleDataNote">Prioritas XAU/USD, Forex dan saham AS. Kapasitas buka arsip hingga 600.000 candle; live cache hingga 10.000 dalam memori, histori lama disimpan per hari di browser. Biquote dan arsip broker lain tidak dicampur. Cloud belum terhubung; penyimpanan browser dapat terhapus jika data situs dibersihkan.</p>
+        {historyCatalog.length>0&&<div className="tableWrap"><table><thead><tr><th>Instrumen / Provider</th><th>Timeframe</th><th>Candle tersimpan</th><th>Rentang UTC</th><th>Arsip</th></tr></thead><tbody>{historyCatalog.map(m=><tr key={m.key}><td>{m.meta.symbol} · {m.meta.provider}{m.meta.exchange?" · "+m.meta.exchange:""}</td><td>{labels[m.meta.interval]}</td><td>{m.count.toLocaleString("id-ID")}</td><td>{m.first.slice(0,10)} – {m.last.slice(0,10)}</td><td><button disabled={busy||researchBusy||storageBusy||m.count>600000} onClick={()=>void openStoredHistory(m.key)}>Buka histori</button></td></tr>)}</tbody></table></div>}
+        <small>Jumlah data aktual tidak sama dengan kapasitas. Histori penuh memerlukan sumber data; aplikasi tertutup tidak mengumpulkan candle live.</small>
+      </details>
       <details className="dataDetails"><summary>{t("Data & Riwayat","Data & History")}</summary>
       <div className="controls"><label>Import historical OHLC CSV (1–36 file, total 600.000 candle)<input type="file" accept=".csv,.tsv,text/csv" disabled={busy||researchBusy} multiple onChange={e=>void importHistory(e.target.files)}/></label><label className="inline"><input type="checkbox" checked={Boolean(liveEnabled&&isBiquoteLive)} disabled={!isBiquoteLive||busy} onChange={e=>setLiveEnabled(e.target.checked)}/> Live candle (Biquote)</label><span className="badge">{liveStatusLabel}</span><strong>MODE: {activeMarketMode}</strong></div><p><a href="https://www.dukascopy.com/api/data/get/historical-data-export" rel="noreferrer" target="_blank">Sumber ekspor histori Dukascopy</a> (cek hak penggunaan dan cakupan, lalu impor file CSV).</p><div className="controls"><label>Arsip XAU/USD M1 1 tahun<select value={historyYear} onChange={e=>setHistoryYear(Number(e.target.value))} disabled={busy||researchBusy}><option value={2025}>2025</option><option value={2024}>2024</option><option value={2023}>2023</option><option value={2022}>2022</option><option value={2021}>2021</option></select></label><button className="primary" type="button" disabled={busy||researchBusy} onClick={()=>void loadAnnualGoldHistory()}>{historyLoading?"Mengunduh dan memvalidasi…":"Muat 1 tahun XAU/USD M1"}</button><button type="button" disabled={busy||researchBusy} onClick={()=>void loadData(undefined,{asset:"commodity",symbol:"XAU/USD",interval:"1min",provider:"biquote"})}>Aktifkan LIVE XAU/USD M1</button><span>{historyProgress}</span></div>
       {series?.provider==="sepaulresearch-ccby4"&&<p className="message"><strong>MODE HISTORI:</strong> Seluruh candle bersumber dari arsip tahun {series?.candles[0]?.date.slice(0,4)}; candle tidak berjalan real-time. Klik “Aktifkan LIVE XAU/USD M1” untuk berpindah ke Biquote; data historis tetap tersedia di sumber arsip.</p>}
@@ -498,7 +533,7 @@ export default function Workspace(){
       </details>}
       {pineMessage&&<p className="message">{pineMessage}</p>}
       <Chart candles={candles} traces={overlay} kind={kind} dark={dark} volume={volume}
-        live={liveEnabled&&series?.provider==="biquote"?live.candle:undefined}
+        live={liveEnabled&&isBiquoteLive?live.candle:undefined}
         timezone={chartTimezone} language={language}
         interval={series?.interval??timeframe} liveTickTime={live.tickTime} liveStatus={live.state}
         pineSignals={currentRuntime?.signals}
@@ -713,7 +748,7 @@ export default function Workspace(){
         </details>
       </>}
       {tab==="Optimization"&&<><h1>Optimization Lab</h1><p>Empat kandidat SMA; pemilihan hanya berdasarkan data training 70%, lalu evaluasi pada holdout 30% yang tidak digunakan untuk seleksi. Walk-forward menggunakan jendela train/test kronologis yang menyesuaikan ukuran dataset.</p><div className="controls"><button className="primary" disabled={!series||series.interval!=="1d"} onClick={optimize}>Jalankan holdout</button><button disabled={!series||series.interval!=="1d"} onClick={runWalk}>Walk-forward</button></div><p className="message">{strategyMessage}</p>{optim&&<><p>Split {optim.splitDate} · Train {optim.trainObservations} · Holdout {optim.testObservations}</p><h3>Candidate {optim.candidate.fast}/{optim.candidate.slow}</h3>{summary(optim.candidate)}<h3>Baseline {optim.baseline.fast}/{optim.baseline.slow}</h3>{summary(optim.baseline)}<p>APPROVAL REQUIRED — hasil tidak diterapkan otomatis. Kinerja historis bukan jaminan masa depan.</p></>}{walk&&<><h3>Walk-forward: {walk.folds.length} folds</h3><div className="metrics"><div>Candidate mean <strong>{fmt(walk.candidateMeanPct)}%</strong></div><div>Baseline mean <strong>{fmt(walk.baselineMeanPct)}%</strong></div></div><div className="tableWrap"><table><thead><tr><th>Train</th><th>Test</th><th>Parameters</th><th>Candidate</th><th>Baseline</th></tr></thead><tbody>{walk.folds.map((v,i)=><tr key={i}><td>{v.trainingStart} – {v.trainingEnd}</td><td>{v.testStart} – {v.testEnd}</td><td>{v.fast}/{v.slow}</td><td>{fmt(v.candidateReturnPct)}%</td><td>{fmt(v.baselineReturnPct)}%</td></tr>)}</tbody></table></div><p>{walk.limitation} • APPROVAL REQUIRED</p></>}</>}
-      {tab==="Alerts"&&<><h1>Alerts Center</h1><p>Evaluasi berdasarkan candle terakhir yang sudah dimuat, bukan monitoring real-time atau notifikasi terjadwal.</p><div className="controls"><label>Condition<select value={alertType} onChange={e=>setAlertType(e.target.value as "above"|"below")}><option value="above">Close above</option><option value="below">Close below</option></select></label><label>Price<input type="number" min="0" step="any" value={alertPrice} onChange={e=>setAlertPrice(e.target.value)}/></label><button className="primary" disabled={!last} onClick={()=>{const p=Number(alertPrice);if(!last||!Number.isFinite(p)||p<=0){setAlertReport("Invalid threshold");return}const hit=alertType==="above"?last.close>p:last.close<p;setAlertReport((hit?"TRIGGERED":"NOT TRIGGERED")+" • "+last.date+" • "+series?.symbol)}}>Check condition</button></div><p>{alertReport}</p></>}{tab==="Research Reports"&&<><h1>Research Reports</h1><p>Ekspor hasil yang benar-benar dihitung beserta tanggal, sumber, biaya dan status persetujuan. Tidak ada pengiriman data eksternal.</p><button className="primary" disabled={!series||(!result&&!advanced&&!optim&&!walk)} onClick={exportReport}>Download JSON report</button></>}{tab==="System Settings"&&<><h1>System Settings</h1><div className="cards"><article>Preview authentication<p>Vercel Authentication</p></article><article>Market provider<p>{series?"CONNECTED (last request)":"NOT CONNECTED"}</p></article><article>Cloud database<p>NOT CONNECTED — schema prepared</p></article><article>Direct OpenAI API<p>NOT CONNECTED</p></article><article>ChatGPT research connector<p>Read-only research endpoints prepared and tested</p></article><article>Live trading<p>DISABLED</p></article></div><small>Production release requires independent owner authentication, provider credentials and approval.</small></>}{tab==="Version History"&&<><h1>Version History</h1><p>Versi formula tidak ditimpa. Penyimpanan lokal untuk Preview, belum database cloud.</p>{versions.map((v,i)=><article key={v.id}><strong>{v.name} · v{i+1}</strong><p>{new Date(v.created).toLocaleString("id-ID")}</p><button onClick={()=>{setFormula(v.formula);setCustomName(v.name);setTab("Custom Lab")}}>Buka versi</button></article>)}{!versions.length&&<p>Belum ada versi tersimpan.</p>}</>}
+      {tab==="Alerts"&&<><h1>Alerts Center</h1><p>Evaluasi berdasarkan candle terakhir yang sudah dimuat, bukan monitoring real-time atau notifikasi terjadwal.</p><div className="controls"><label>Condition<select value={alertType} onChange={e=>setAlertType(e.target.value as "above"|"below")}><option value="above">Close above</option><option value="below">Close below</option></select></label><label>Price<input type="number" min="0" step="any" value={alertPrice} onChange={e=>setAlertPrice(e.target.value)}/></label><button className="primary" disabled={!last} onClick={()=>{const p=Number(alertPrice);if(!last||!Number.isFinite(p)||p<=0){setAlertReport("Invalid threshold");return}const hit=alertType==="above"?last.close>p:last.close<p;setAlertReport((hit?"TRIGGERED":"NOT TRIGGERED")+" • "+last.date+" • "+series?.symbol)}}>Check condition</button></div><p>{alertReport}</p></>}{tab==="Research Reports"&&<><h1>Research Reports</h1><p>Ekspor hasil yang benar-benar dihitung beserta tanggal, sumber, biaya dan status persetujuan. Tidak ada pengiriman data eksternal.</p><button className="primary" disabled={!series||(!result&&!advanced&&!optim&&!walk)} onClick={exportReport}>Download JSON report</button></>}{tab==="System Settings"&&<><h1>System Settings</h1><div className="cards"><article>Preview authentication<p>Vercel Authentication</p></article><article>Market provider<p>{series?"CONNECTED (last request)":"NOT CONNECTED"}</p></article><article>Historical Storage 4.0<p>{historyCatalog.length} dataset lokal · cloud NOT CONNECTED</p></article><article>Direct OpenAI API<p>NOT CONNECTED</p></article><article>ChatGPT research connector<p>Read-only research endpoints prepared and tested</p></article><article>Live trading<p>DISABLED</p></article></div><small>Production release requires independent owner authentication, provider credentials and approval.</small></>}{tab==="Version History"&&<><h1>Version History</h1><p>Versi formula tidak ditimpa. Penyimpanan lokal untuk Preview, belum database cloud.</p>{versions.map((v,i)=><article key={v.id}><strong>{v.name} · v{i+1}</strong><p>{new Date(v.created).toLocaleString("id-ID")}</p><button onClick={()=>{setFormula(v.formula);setCustomName(v.name);setTab("Custom Lab")}}>Buka versi</button></article>)}{!versions.length&&<p>Belum ada versi tersimpan.</p>}</>}
     </section></div>
     {pineSettingsOpen&&<PineSettingsDialog source={pineSource}
       initialInputs={pineInputValues} initialStyles={pineStyleOverrides}

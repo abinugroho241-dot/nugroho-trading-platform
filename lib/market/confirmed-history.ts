@@ -1,6 +1,7 @@
 import type {Candle} from "./types";
+import {LIVE_WINDOW} from "./history-store-core.ts";
 /** Merge provider-confirmed bars only. Do not promote incomplete local quote buckets. */
-export function mergeConfirmedHistory(previous:Candle[],incoming:Candle[],activeDate?:string,limit=2500):Candle[]{
+export function mergeConfirmedHistory(previous:Candle[],incoming:Candle[],activeDate?:string,limit=LIVE_WINDOW):Candle[]{
  const map=new Map(previous.map(c=>[c.date,c]));
  for(const c of incoming){
   if(activeDate&&Date.parse(c.date)>=Date.parse(activeDate))continue;

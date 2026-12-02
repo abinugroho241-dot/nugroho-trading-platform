@@ -1,4 +1,5 @@
 import type {Candle,HistoricalSeries} from "./types";
+import {loadLastHistory,saveHistory} from "./history-store.ts";
 
 const DB="ntp-research-history-v1", STORE="days";
 function database():Promise<IDBDatabase>{
@@ -30,6 +31,8 @@ export async function writeResearchDay(key:string,candles:Candle[]):Promise<void
 
 const WORKSPACE_SERIES_KEY="__workspace_series_v2";
 export async function readWorkspaceSeries():Promise<HistoricalSeries|null>{
+ const latest=await loadLastHistory().catch(()=>null);
+ if(latest)return latest;
  const db=await database();
  try{return await new Promise((resolve,reject)=>{
   const req=db.transaction(STORE,"readonly").objectStore(STORE).get(WORKSPACE_SERIES_KEY);
@@ -37,11 +40,4 @@ export async function readWorkspaceSeries():Promise<HistoricalSeries|null>{
   req.onerror=()=>reject(req.error);
  })}finally{db.close()}
 }
-export async function writeWorkspaceSeries(series:HistoricalSeries):Promise<void>{
- const db=await database();
- try{await new Promise<void>((resolve,reject)=>{
-  const tx=db.transaction(STORE,"readwrite");
-  tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);
-  tx.objectStore(STORE).put(series,WORKSPACE_SERIES_KEY);
- })}finally{db.close()}
-}
+export async function writeWorkspaceSeries(series:HistoricalSeries){return saveHistory(series)}

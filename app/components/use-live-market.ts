@@ -23,7 +23,7 @@ export function useLiveMarket(series:HistoricalSeries|null,enabled:boolean){
     last.current=series?.currentCandle??closed;
     lastTimestamp.current=0;lastMid.current=undefined;lastReceived.current=0;
     setCandle(series?.currentCandle);setTickTime(undefined);setTickAgeAtReceiveMs(undefined);
-    if(!enabled||series?.provider!=="biquote"){setState("OFF");return;}
+    if(!enabled||series?.offline||series?.provider!=="biquote"){setState("OFF");return;}
     let active=true,polling=false,nextPoll=0,backoffMs=1000;
     let historyBusy=false,lastHistoryRequest=0;
     const symbol=series.symbol.replace("/","");

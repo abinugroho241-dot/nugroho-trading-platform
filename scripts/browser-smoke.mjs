@@ -273,6 +273,22 @@ if ta.crossunder(fastMA,slowMA)
   assert.equal(await page.getByRole("combobox",{name:"Saved backtest indicator"}).inputValue(),"native:CCI");
   assert.ok((await page.getByRole("combobox",{name:"Saved backtest indicator"}).innerText()).includes("EMA Cross Demo"));
 
+  // NTP 4.0 local archive is separate from live data and survives a reload.
+  await page.locator(".navTabs button").filter({hasText:"Grafik"}).click();
+  await page.locator("summary").filter({hasText:"Historical Storage 4.0"}).click();
+  await page.getByText(/TERSIMPAN LOKAL/).waitFor({timeout:15000});
+  assert.ok((await page.locator("details").filter({has:page.locator("summary").filter({hasText:"Historical Storage 4.0"})}).innerText()).includes("biquote"));
+  await page.locator("summary").filter({hasText:"Data & Riwayat"}).click();
+  const historicalCsv="timestamp,open,high,low,close\n"+Array.from({length:10001},(_,i)=>new Date(Date.UTC(2025,0,1)+i*60000).toISOString()+",100,101,99,100").join("\n");
+  await page.getByLabel(/Import historical OHLC CSV/).setInputFiles({name:"fixture-only.csv",mimeType:"text/csv",buffer:Buffer.from(historicalCsv)});
+  await page.getByText(/TERSIMPAN LOKAL — 10.001 candle/).waitFor({timeout:25000});
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.getByText(/Workspace dipulihkan/).waitFor({timeout:25000});
+  await page.locator("summary").filter({hasText:"Historical Storage 4.0"}).click();
+  const archivePanel=page.locator("details").filter({has:page.locator("summary").filter({hasText:"Historical Storage 4.0"})});
+  await archivePanel.getByText("10.001",{exact:true}).waitFor({timeout:15000});
+  assert.ok((await archivePanel.innerText()).includes("biquote"));
+  assert.ok((await archivePanel.innerText()).includes("user-import"));
   assert.deepEqual(exceptions,[],"Browser runtime errors: "+exceptions.join("\n"));
   console.log("BROWSER_SMOKE_PASS: saved indicator library, saved Pine backtest, CCI backtest, reload restores active Pine drawings, theme, trade box, selected backtest, plus earlier chart tests");
 }finally{
