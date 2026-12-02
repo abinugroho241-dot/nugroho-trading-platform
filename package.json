@@ -1,18 +1,27 @@
 {
   "name": "nugroho-trading-platform",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "build": "npm test && next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run build"
+    "check": "npm run typecheck && npm run build",
+    "smoke:market": "node --experimental-strip-types scripts/market-smoke.mjs",
+    "postinstall": "node scripts/install-pine-compat.mjs",
+    "pretest": "node scripts/install-pine-compat.mjs"
   },
   "dependencies": {
-    "next": "latest",
+    "next": "16.4.6",
     "react": "latest",
-    "react-dom": "latest"
+    "react-dom": "latest",
+    "lightweight-charts": "^5.1.0",
+    "@microsoft/signalr": "^10.0.0",
+    "dukascopy-node": "1.50.0",
+    "fflate": "0.8.2",
+    "@quanttrade/pinescript": "git+https://github.com/akquant/pinescript.git#v1.0.0"
   },
   "devDependencies": {
     "typescript": "latest",
@@ -21,6 +30,7 @@
     "@types/react-dom": "^19"
   },
   "engines": {
-    "node": ">=22"
-  }
+    "node": "22.x"
+  },
+  "type": "module"
 }

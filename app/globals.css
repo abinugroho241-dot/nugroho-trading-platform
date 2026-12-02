@@ -1,1 +1,298 @@
-*{box-sizing:border-box}body{margin:0;background:#0a1020;color:#e5edf9;font-family:Arial,sans-serif}main{max-width:1120px;margin:auto;padding:32px}header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #26324a;padding-bottom:20px}.brand{font-size:24px;font-weight:700}.brand b{color:#38bdf8}.badge{background:#152d40;color:#7dd3fc;border-radius:6px;padding:8px 12px;font-size:12px}.hero{padding:42px 0 24px}.hero h1{font-size:clamp(30px,5vw,48px);margin:12px 0}.hero p,footer{color:#a6b7d0;line-height:1.6}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}article{border:1px solid #26324a;background:#101a2c;border-radius:10px;padding:18px}article h2{font-size:16px;margin:0 0 12px}.status{color:#fbbf24;font-size:12px;margin:0}footer{padding:24px 0}
+*{box-sizing:border-box}body{margin:0;background:#0a1020;color:#e5edf9;font-family:Arial,sans-serif}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.5}a{color:#38bdf8}.workspace{--bg:#0a1020;--panel:#101a2c;--border:#26324a;--text:#e5edf9;--muted:#a6b7d0;--accent:#38bdf8;background:var(--bg);color:var(--text);min-height:100vh;padding:20px 26px}.workspace.light{--bg:#f5f7fb;--panel:#fff;--border:#d6e0eb;--text:#16243b;--muted:#51637c;--accent:#0369a1}.appHeader{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:17px}.brand{display:block;font-size:26px;font-weight:800}.brand b{color:var(--accent)}small{color:var(--muted);font-size:12px}.headerActions,.controls{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.badge{background:#15334a;color:#7dd3fc;padding:7px 10px;border-radius:6px;font-size:12px}.notice{font-size:12px;color:var(--muted);padding:12px 0}.navTabs{display:flex;gap:5px;flex-wrap:wrap;margin:4px 0 16px}.navTabs button.active{color:var(--accent);border-color:var(--accent)}button,input,select,textarea{border:1px solid var(--border);border-radius:6px;background:var(--panel);color:var(--text);padding:9px 12px}input[type=checkbox]{accent-color:#38bdf8}.primary{background:#0369a1;color:white;border-color:#0369a1;font-weight:700}.workspaceGrid{display:grid;grid-template-columns:205px minmax(0,1fr);gap:14px}aside,.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;min-width:0}aside h3{margin-top:0;font-size:14px}.watch{width:100%;text-align:left;margin:0 0 7px;font-size:13px}hr{border:0;border-top:1px solid var(--border);margin:18px 0}.controls label,label{display:flex;flex-direction:column;gap:5px;color:var(--muted);font-size:12px}.controls label input{max-width:145px}.inline{flex-direction:row;align-items:center;padding-bottom:8px}.message{font-size:13px;color:var(--accent);overflow-wrap:anywhere}.quote{display:flex;gap:15px;align-items:baseline;flex-wrap:wrap;margin:14px 0}.quote h1{margin:0;font-size:24px}.quote strong{font-size:28px}.quote small{font-size:12px}.chartCanvas{width:100%;border:1px solid var(--border);border-radius:6px;overflow:hidden;margin:12px 0}.cards,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:16px 0}.indicatorCard,.metrics>div,article{border:1px solid var(--border);border-radius:8px;padding:14px;color:var(--text);background:var(--bg)}.metrics strong{display:block;font-size:20px;margin-top:8px}.indicatorCard span{font-size:12px;color:var(--muted)}textarea{width:100%;margin:10px 0;font-family:monospace}.panel p{color:var(--muted);line-height:1.5}.tableWrap{overflow:auto}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:10px;border-bottom:1px solid var(--border);white-space:nowrap}footer{padding:20px 0;color:var(--muted);font-size:12px}@media(max-width:780px){.workspaceGrid{grid-template-columns:1fr}.workspace{padding:12px}.appHeader{flex-wrap:wrap;gap:10px}.controls label input{max-width:100px}}
+
+/* Editable drawing and Pine editor — UI primitives only; no order execution */
+.chartFrame{position:relative;min-width:0}
+.chartFrame.picking .chartCanvas{cursor:crosshair}
+.tradeZone{position:absolute;z-index:8;pointer-events:none;border:1px solid;opacity:.9}
+.tradeZone.reward{background:rgba(34,197,94,.22);border-color:rgba(34,197,94,.85)}
+.tradeZone.risk{background:rgba(239,68,68,.2);border-color:rgba(239,68,68,.85)}
+.tradeLine{position:absolute;z-index:9;pointer-events:auto;cursor:ns-resize;user-select:none;touch-action:none;border-top:1px dashed;font-size:11px;font-weight:700;text-align:right;padding:2px 4px;white-space:nowrap;text-shadow:0 1px 2px #000;transform:translateY(-3px)}
+.tradeLine.target{border-color:#22c55e;color:#86efac}
+.tradeLine.stop{border-color:#ef4444;color:#fca5a5}
+.tradeLine.entry{border-color:#38bdf8;color:#7dd3fc}
+.settingsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:12px 0}
+.settingsGrid label{display:flex;flex-direction:column;gap:5px}
+.settingsGrid label input,.settingsGrid label select{max-width:none;width:100%}
+.indicatorSettings{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 0}
+.indicatorSettings label{min-width:84px}
+.indicatorSettings input[type=color]{width:65px;min-height:36px;padding:3px}
+.pineEditorSource{width:100%;min-height:300px;resize:vertical;tab-size:2;font-size:13px;line-height:1.55;font-family:Consolas,'Courier New',monospace}
+.pineNote{border-left:3px solid #fbbf24;padding-left:11px;margin:12px 0}
+.tradeBoxPanel{border:1px solid var(--border);background:var(--bg);border-radius:9px;padding:14px;margin:14px 0}
+.tradeBoxPanel .metrics{margin:8px 0}
+@media(max-width:780px){.tradeLine{font-size:9px}.settingsGrid{grid-template-columns:1fr 1fr}}
+
+/* NTP 3.0 — compact professional terminal */
+:root{color-scheme:dark}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.workspace{--bg:#0a101a;--panel:#101926;--border:#243244;--text:#eaf0f9;--muted:#8293a9;--accent:#5baafc;
+  --canvas:#0c1523;--inset:#142034;--hover:#1b2b43;
+  min-height:100vh;padding:12px clamp(12px,1.6vw,28px);background:var(--bg);color:var(--text)}
+.workspace.light{--bg:#f4f7fb;--panel:#fff;--border:#dbe3ed;--text:#172334;--muted:#65748a;--accent:#0369a1;
+  --canvas:#f8fbff;--inset:#f0f4fa;--hover:#e9eff6}
+.workspace button,.workspace input,.workspace select,.workspace textarea{
+  border:1px solid var(--border);background:var(--inset);color:var(--text);
+  border-radius:7px;outline-offset:2px}
+.workspace button:hover:not(:disabled){border-color:var(--accent);background:var(--hover)}
+.workspace .primary{background:#1564a4;border-color:#267abf;color:#fff}
+.workspace .primary:hover:not(:disabled){background:#1976bd}
+.workspace input:focus,.workspace select:focus,.workspace textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent)}
+.appHeader{padding:4px 0 12px;min-height:58px;gap:12px}
+.brandBlock{display:flex;align-items:center;gap:12px}
+.brandBlock small{letter-spacing:.09em;text-transform:uppercase;font-size:10px}
+.brand{font-size:24px;white-space:nowrap;letter-spacing:-.04em}
+.headerActions{align-items:center;gap:9px}
+.headerActions .compactControl{flex-direction:row;align-items:center}
+.compactControl{display:flex;align-items:center;flex-direction:row;gap:7px;font-size:11px;white-space:nowrap}
+.compactControl select{padding:6px 10px;max-width:170px;min-width:110px;font-size:12px}
+.themeButton{padding:7px 11px;font-size:12px;white-space:nowrap}
+.navTabs{gap:3px;margin:8px 0 12px;align-items:center;border-bottom:1px solid var(--border);padding-bottom:9px}
+.navTabs button{font-size:12px;border-color:transparent;background:transparent;font-weight:600;padding:8px 12px;border-radius:6px}
+.navTabs button.active{background:var(--inset);color:var(--accent);border-color:var(--border)}
+.navTabs .moreMenu{font-size:12px;width:auto;margin-left:auto;padding:8px 10px}
+.workspaceGrid{grid-template-columns:176px minmax(0,1fr);gap:12px}
+.watchSidebar,.panel{border-radius:9px;border:1px solid var(--border);background:var(--panel)}
+.watchSidebar{padding:12px;align-self:start}
+.panel{padding:clamp(10px,1.5vw,22px)}
+.sidebarHeading{display:flex;align-items:center;justify-content:space-between;padding-bottom:11px;border-bottom:1px solid var(--border)}
+.sidebarHeading h3{margin:0;font-size:13px;font-weight:750}
+.watchCount{font-size:11px;border:1px solid var(--border);background:var(--inset);border-radius:20px;padding:2px 8px;color:var(--muted)}
+.watchEmpty{font-size:12px;line-height:1.55;margin:14px 0;color:var(--muted)}
+.watchItems{display:flex;flex-direction:column;gap:5px;padding-top:8px}
+.watchItem{display:flex;gap:4px;align-items:stretch;min-height:36px}
+.watchItem .watchSymbol{flex:1;min-width:0;font-size:12px;padding:6px 9px;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.watchItem .watchRemove{width:34px;flex-shrink:0;padding:4px 7px;font-size:18px;color:#f4be46}
+.watchHint{border-top:1px solid var(--border);padding-top:9px;margin-top:16px;font-size:10px;color:var(--muted)}
+.starToggle{align-self:end;min-width:39px;height:39px;padding:5px 8px;font-size:24px;line-height:1}
+.starToggle.isStarred{color:#ffcf54;border-color:#d59b2f}
+.marketTopbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+.marketTopbar button{font-size:11px;padding:7px 11px}
+.marketTopbar>small{font-size:11px;white-space:nowrap;margin-left:auto}
+.modeChip{border:1px solid var(--border);background:var(--inset);color:var(--muted);
+  border-radius:100px;padding:5px 10px;font-weight:750;font-size:11px;white-space:nowrap}
+.modeChip.activeLive{border-color:#27654d;color:#73ddb1;background:#103326}
+.dataDetails{border:1px solid var(--border);border-radius:7px;background:var(--canvas);margin:9px 0;padding:0}
+.dataDetails summary{list-style:none;cursor:pointer;padding:10px 13px;font-size:12px;font-weight:650;color:var(--muted)}
+.dataDetails summary::before{content:"▸";margin-right:7px}
+.dataDetails[open] summary::before{content:"▾"}
+.dataDetails>div:not(.settingsGrid),.dataDetails>p,.dataDetails>small{margin:9px 13px}
+.dataDetails .controls{margin:10px 13px}
+.dataDetails>small{display:block}
+.compactMessage{font-size:12px;margin:8px 0}
+.quote{margin:12px 0;gap:10px;align-items:baseline}
+.quote h1{font-size:22px;font-weight:760}
+.quote strong{font-size:26px;letter-spacing:-.02em}
+.quote small{flex-basis:100%;font-size:11px;margin-top:-4px}
+.controls{gap:8px;align-items:flex-end}
+.controls label{font-size:11px}
+.controls label input{max-width:175px}
+.controls button{font-size:12px}
+.chartFrame{border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--canvas)}
+.chartFrame .chartCanvas{border:0;margin:0}
+.chartToolstrip{position:absolute;top:9px;left:10px;right:12px;z-index:12;display:flex;gap:8px;
+  align-items:center;justify-content:space-between;pointer-events:none}
+.chartTimeReadout{max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:rgba(12,20,34,.76);color:#d9e8fb;border:1px solid rgba(124,159,191,.18);
+  border-radius:5px;padding:5px 8px;font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.chartToolActions{display:flex;gap:4px;pointer-events:auto}
+.chartToolActions button{min-width:31px;padding:5px 7px;color:#d9e8fb;background:rgba(12,20,34,.88);
+  font-size:13px;font-weight:650;border:1px solid #34475d}
+.chartFullscreen:fullscreen{width:100vw;height:100vh;border:0;border-radius:0;
+  background:var(--panel);overflow:hidden;padding:6px}
+.chartFullscreen:fullscreen .chartToolstrip{top:14px;left:15px;right:15px}
+.chartFullscreen:fullscreen .chartCanvas{width:100%;height:calc(100vh - 70px)}
+.subtleDataNote{display:block;font-size:11px;line-height:1.45;color:var(--muted);margin:8px 0}
+.attributionNote{display:block;font-size:10px;color:var(--muted)}
+.sectionTitleRow{display:flex;gap:8px;justify-content:space-between;align-items:center;margin-bottom:14px}
+.sectionTitleRow h1{margin:0 0 5px;font-size:21px}
+.settingsGrid{gap:10px}
+.backtestCore{padding:4px 0 12px}
+.backtestCore>.controls{margin-top:12px}
+.backtestCore .settingsGrid label,.backtestCore label{min-width:0}
+.backtestCore .settingsGrid input,.backtestCore .settingsGrid select{width:100%;max-width:none}
+.legacyBacktest{margin-top:16px}
+.panel h1{font-size:21px;line-height:1.2}
+.panel h3{font-size:15px}
+footer{padding:15px 2px;font-size:10px}
+@media(max-width:860px){
+  .workspaceGrid{grid-template-columns:140px minmax(0,1fr);gap:8px}
+  .watchSidebar{padding:9px}
+  .panel{padding:10px}
+  .chartTimeReadout{font-size:10px}
+}
+@media(max-width:640px){
+  .workspaceGrid{grid-template-columns:1fr}
+  .watchSidebar{padding:10px}
+  .watchItems{flex-direction:row;flex-wrap:wrap}
+  .watchItem{min-width:110px}
+  .watchHint{display:none}
+  .headerActions .compactControl{font-size:0}
+  .brandBlock small{display:none}
+  .marketTopbar>small{display:none}
+  .navTabs .moreMenu{margin-left:0}
+  .navTabs{overflow-x:auto;flex-wrap:nowrap}
+  .navTabs button{white-space:nowrap}
+}
+
+/* Candle close countdown beside the live price on the right scale */
+.chartLivePricePill{position:absolute;right:1px;z-index:15;transform:translateY(-42%);
+  display:flex;flex-direction:column;min-width:81px;padding:3px 5px;align-items:center;
+  border-radius:4px 0 0 4px;line-height:1.05;pointer-events:none;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 9px rgba(0,0,0,.24);color:#fff}
+.chartLivePricePill.up{background:#0e9e7b}.chartLivePricePill.down{background:#ef4055}
+.chartLivePricePill strong{font-size:12px;font-weight:750;white-space:nowrap}
+.chartLivePricePill span{font-size:11px;font-weight:650;letter-spacing:.02em;margin-top:3px}
+.chartFullscreen .chartLivePricePill{right:2px}
+
+/* TradingView-inspired, original professional Pine settings UI */
+.pineActiveToolbar{display:flex;align-items:center;flex-wrap:wrap;gap:9px;
+  padding:9px 10px;margin:10px 0 7px;background:var(--inset);border:1px solid var(--border);border-radius:7px}
+.pineActiveToolbar>span{flex:1;min-width:100px;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pineActiveToolbar small{color:var(--muted);font-size:10px}
+.pineActiveToolbar button{padding:6px 10px;font-size:11px}
+.pineModalBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.65);
+  backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;
+  z-index:150;min-height:100dvh;padding:16px}
+.pineModal{width:min(520px,96vw);height:min(650px,90dvh);display:flex;flex-direction:column;
+  overflow:hidden;background:var(--panel);border:1px solid var(--border);
+  border-radius:11px;box-shadow:0 20px 70px rgba(0,0,0,.42);color:var(--text)}
+.pineModalHeader{display:flex;align-items:center;justify-content:space-between;
+  gap:10px;padding:14px 17px 8px}
+.pineModalHeader strong{font-size:14px;line-height:1.3}
+.pineModalHeader button{border:0;background:transparent;font-size:18px}
+.pineModalTabs{display:flex;gap:10px;padding:0 17px;border-bottom:1px solid var(--border)}
+.pineModalTabs button{border:0;border-bottom:2px solid transparent;border-radius:0;
+  background:transparent;min-width:0;padding:11px 8px;font-size:12px;white-space:nowrap}
+.pineModalTabs button.active{border-bottom-color:var(--accent);color:var(--text);font-weight:700}
+.pineModalContent{flex:1;min-height:0;overflow:auto;padding:12px 17px 18px}
+.pineModalContent p{font-size:12px}
+.pineSettingsGroup{margin:0 0 24px}
+.pineSettingsGroup h4{margin:7px 0 17px;font-size:10px;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--muted);font-weight:700}
+.pineSettingsGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pineSettingsGrid label{display:flex;gap:6px;flex-direction:column;font-size:12px;color:var(--text)}
+.pineSettingsGrid input:not([type=checkbox]),.pineSettingsGrid select{width:100%;padding:8px;font-size:12px}
+.pineSettingCheck{display:flex!important;align-items:center;flex-direction:row!important;
+  gap:10px;padding:6px 0;font-size:12px!important;cursor:pointer}
+.pineSettingCheck input[type=checkbox]{flex-shrink:0;accent-color:var(--accent);
+  width:15px;height:15px;cursor:pointer}
+.pineStyleRow{display:grid;grid-template-columns:minmax(0,1fr) 88px 90px;gap:10px;
+  align-items:center;padding:12px 0;border-bottom:1px solid var(--border);font-size:12px}
+.pineStyleRow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pineStyleRow label{display:flex;flex-direction:column;gap:5px;font-size:10px;color:var(--muted)}
+.pineStyleRow select{width:100%}
+.pineStyleRow input[type=color]{width:44px;height:30px;padding:2px}
+.pineModalFooter{display:flex;justify-content:flex-end;gap:8px;padding:13px 17px;
+  border-top:1px solid var(--border)}
+.pineModalFooter button{padding:7px 18px;font-size:12px}
+@media(max-width:520px){.pineModal{height:95dvh}.pineSettingsGrid{grid-template-columns:1fr 1fr;gap:10px}
+.pineStyleRow{grid-template-columns:minmax(0,1fr) 72px 76px}.pineModalTabs{gap:0}}
+
+/* Precision chart drawings: generous drag targets and visible price handles */
+.tradeLine{
+  height:28px!important;
+  padding:0 2px!important;
+  transform:translateY(-50%)!important;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  pointer-events:auto;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+  cursor:ns-resize;
+  border-top:none!important;
+  text-align:right;
+  white-space:nowrap;
+  overflow:visible;
+  background:linear-gradient(to bottom,transparent calc(50% - .5px),currentColor 50%,transparent calc(50% + .5px));
+}
+.tradeLine:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tradeLine .tradeDragLabel{
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  min-height:24px;
+  padding:3px 7px;
+  border-radius:5px;
+  background:rgba(10,16,26,.93);
+  border:1px solid currentColor;
+  color:inherit;
+  font-size:12px;
+  font-weight:800;
+  font-variant-numeric:tabular-nums;
+  box-shadow:0 2px 8px rgba(0,0,0,.24);
+}
+.tradeLine.entry{z-index:13}
+.chartFrame.picking .chartCanvas{cursor:crosshair!important}
+.tradePickPreview{
+  position:absolute;
+  right:6px;
+  z-index:22;
+  transform:translateY(-50%);
+  padding:5px 9px;
+  border:1px solid #7dd3fc;
+  border-radius:6px;
+  background:rgba(10,24,43,.94);
+  color:#e0f2fe;
+  font-family:ui-monospace,Consolas,monospace;
+  font-size:12px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  pointer-events:none;
+  white-space:nowrap;
+}
+.tradeDragHint{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:8px 10px;
+  background:var(--inset);
+  border:1px solid var(--border);
+  border-radius:7px;
+  margin:9px 0;
+  font-size:12px;
+}
+.tradeDragHint button{font-size:12px;padding:7px 10px}
+.tradeDragCurrentPrice{font-family:ui-monospace,Consolas,monospace;margin-left:auto;font-variant-numeric:tabular-nums;font-weight:700}
+.chartTickAge{font-size:9px;opacity:.9}
+
+/* Pine drawings originate from actual Pine runtime objects, not generated trade advice. */
+.pineScriptBox,
+.pineRealizedTrade,
+.pineScriptLine,
+.pineScriptLabel{position:absolute;pointer-events:none;box-sizing:border-box}
+.pineScriptBox{z-index:4;display:flex;align-items:flex-start;justify-content:center;
+  border-style:solid;min-height:3px;min-width:3px;overflow:hidden}
+.pineScriptBox span{display:inline-block;max-width:100%;padding:1px 4px;
+  color:var(--text);background:rgba(8,15,26,.8);font:600 10px ui-monospace,monospace;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pineScriptLine{z-index:6;transform-origin:left center;border-radius:2px;min-height:1px}
+.pineScriptLabel{z-index:7;max-width:125px;min-width:18px;
+  transform:translate(-50%,-105%);padding:3px 5px;border-radius:3px;
+  font:700 10px/1.15 ui-sans-serif,system-ui,sans-serif;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-shadow:0 1px 2px rgba(0,0,0,.2);box-shadow:0 1px 5px rgba(0,0,0,.25)}
+.pineRealizedTrade{z-index:3;min-width:3px;min-height:3px;border:1px solid;
+  display:flex;justify-content:center;align-items:center}
+.pineRealizedTrade.positive{background:rgba(16,185,129,.13);border-color:rgba(16,185,129,.55)}
+.pineRealizedTrade.negative{background:rgba(244,63,94,.13);border-color:rgba(244,63,94,.55)}
+.pineRealizedTrade span{font:600 9px ui-monospace,monospace;color:var(--text);
+  background:rgba(8,15,26,.83);padding:1px 3px;border-radius:2px}
+.tradeZone{z-index:9}.tradeLine{z-index:14}.tradeLine.entry{z-index:16}
+
+/* Candle-anchored signal labels: the arrow tip points at the signal candle's wick. */
+.pineSignalLabel{overflow:visible!important;white-space:nowrap;border-radius:3px;
+  font-weight:800;min-width:26px;text-align:center;z-index:8;
+  box-shadow:0 1px 3px rgba(0,0,0,.24)}
+.pineSignalLabel.pineAnchorAbove{transform:translate(-50%,calc(-100% - 8px))}
+.pineSignalLabel.pineAnchorBelow{transform:translate(-50%,8px)}
+.pineSignalArrow{position:absolute;left:50%;width:0;height:0;transform:translateX(-50%);
+ border-left:5px solid transparent;border-right:5px solid transparent}
+.pineAnchorAbove .pineSignalArrow{top:100%;border-top:8px solid var(--pine-signal-color)}
+.pineAnchorBelow .pineSignalArrow{bottom:100%;border-bottom:8px solid var(--pine-signal-color)}
+
+/* Realized P/L is retained in backtest records; do not obscure native risk/reward zones. */
+.pineRealizedTrade span{display:none}

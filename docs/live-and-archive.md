@@ -1,0 +1,7 @@
+# Live and full-year research (0.5.0)
+Biquote rolling history is limited (M1 300, M5 288, M15/M30 192, H1 168, H4 180, D1 500); it is not an archive. Official SignalR stream Subscribe/ReceiveTick updates the current OHLC candle from mid prices; timestamps are UTC. Open and locally formed bars are excluded from the research dataset. Newly formed chart bars are indicative, may miss ticks if disconnected, and are not persisted. Live status means a tick was observed, not merely a successful connection.
+For full-year M1 backtesting, import licensed OHLC CSV on Market & Chart with selected symbol/timeframe and date range on Backtesting. No synthetic prices are generated. Maximum 600,000 rows/file or 100 MB; one calendar year fits even if all minutes are present (525,600 or 527,040 for leap year). Actual traded minute count is smaller for non-24/7 markets. Imported data provenance is user-provided, not independently verified; timestamps without offset assumed UTC. Large imports and research run in workers; chart renders latest 2,500 bars, while backtest uses all selected records. No live order execution. Historical acquisition requires data files or an archive entitlement; Twelve Data supports date range and capped pages but is not configured.
+- https://biquote.io/docs/
+- https://biquote.io/terms.html
+- https://www.dukascopy.com/api/data/get/historical-data-export
+- https://support.twelvedata.com/en/articles/5214728-getting-historical-data
