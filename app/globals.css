@@ -347,3 +347,28 @@ footer{padding:15px 2px;font-size:10px}
 @media(min-width:1700px){.ntp5 .workspaceGrid.ntpDesk{grid-template-columns:minmax(0,1fr) 260px}}
 @media(max-width:1100px){.terminalShell{grid-template-columns:48px minmax(0,1fr)}.ntpRail button span,.railBottom span{display:none}.ntp5 .workspaceGrid.ntpDesk{grid-template-columns:minmax(0,1fr) 204px}.ntp5 .terminalMode{display:none}}
 @media(max-width:780px){.ntp5{padding:0 8px}.ntp5 .appHeader{height:auto;min-height:60px;padding:10px 0;flex-wrap:wrap}.ntp5 .brandBlock small{font-size:8px}.terminalShell,.railCollapsed .terminalShell{grid-template-columns:1fr;gap:6px}.ntpRail{position:static;flex-direction:row;overflow:auto;padding:4px 0;gap:5px}.ntp5 .ntpRail button{width:auto;min-width:36px;justify-content:center;padding:8px}.ntpRail .railToggle,.railBottom{display:none!important}.ntpRail button span{display:block}.ntp5 .workspaceGrid.ntpDesk{grid-template-columns:1fr;gap:8px}.ntp5 .terminalInspector{position:static;max-height:none}.ntp5 .terminalMain{padding:10px}.ntp5 .watchItems{flex-direction:column}.ntp5 .headerActions .compactControl{font-size:10px}.ohlcLast{display:none}}
+
+/* NTP 5.0 FIX 1 — quote, clock and countdown legibility. */
+.chartMarketReadout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);gap:0;background:var(--panel);border-bottom:1px solid var(--border);padding:10px 12px;font-variant-numeric:tabular-nums}
+.chartReadoutValue{min-width:0;display:flex;flex-direction:column;gap:5px;padding:0 12px;border-left:1px solid var(--border)}
+.chartReadoutValue:first-child{border-left:0;padding-left:0}.chartReadoutValue:last-child{padding-right:0}
+.chartReadoutValue small{font-size:10px;font-weight:700;letter-spacing:.055em;line-height:1.2;color:var(--muted)}
+.chartReadoutValue strong{font-size:20px;line-height:1.2;white-space:nowrap;letter-spacing:-.025em;color:var(--text)}
+.ntp5 .chartReadoutValue.up strong{color:var(--up)}.ntp5 .chartReadoutValue.down strong{color:var(--down)}
+.chartReadoutValue.running strong{color:var(--accent)}
+.chartMarketReadout+.chartToolstrip{position:relative;inset:auto!important;padding:6px 9px;min-height:40px;background:var(--canvas);border-bottom:1px solid var(--border)}
+.chartMarketReadout+.chartToolstrip .chartTimeReadout{font-size:11px;max-width:calc(100% - 105px)}
+.chartFrame .chartLivePricePill,.ntp5 .chartFrame .chartLivePricePill.up,.ntp5 .chartFrame .chartLivePricePill.down{color:#fff;opacity:1;min-width:106px;max-width:110px;padding:6px 7px;transform:translateY(-50%);border:1px solid rgba(255,255,255,.34);line-height:1.15;border-radius:5px 0 0 5px;box-shadow:0 2px 7px #0005}
+.ntp5 .chartFrame .chartLivePricePill.up{background:#087561}.ntp5 .chartFrame .chartLivePricePill.down{background:#b9364b}
+.chartFrame .chartLivePricePill strong{color:#fff;font-size:14px;font-weight:800;letter-spacing:0}
+.chartFrame .chartLivePricePill .chartPillCountdown{color:#fff;font-size:13px;font-weight:750;letter-spacing:.04em}
+.chartFrame .chartLivePricePill .chartTickAge{color:#fff;opacity:1;font-size:10px}
+.chartFullscreen:fullscreen .chartCanvas{height:calc(100dvh - 124px)!important}
+@media(max-width:600px){
+ .chartMarketReadout{padding:9px 6px;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr) minmax(0,.9fr)}
+ .chartReadoutValue{padding:0 7px}.chartReadoutValue small{font-size:9px;letter-spacing:0}.chartReadoutValue strong{font-size:clamp(12px,3.8vw,17px)}
+ .chartMarketReadout+.chartToolstrip .chartTimeReadout{font-size:10px;padding:4px 5px}
+ .chartMarketReadout+.chartToolstrip .chartToolActions button{min-width:32px;min-height:32px}
+ .ntp5 .chartMarketReadout~.chartCanvas{height:clamp(340px,60dvh,480px)!important}
+ .ntp5 .chartFullscreen:fullscreen .chartCanvas{height:calc(100dvh - 124px)!important}
+}
