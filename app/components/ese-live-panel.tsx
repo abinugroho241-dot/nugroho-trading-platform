@@ -7,8 +7,8 @@ export default function ESELivePanel({view,compact=false}:{view:ESEView;compact?
  return <section className={"eseLivePanel"+(compact?" compact":"")} aria-label="NTP live signal engine">
   <div className="eseLiveHeading"><strong>LIVE SIGNAL ENGINE</strong><span className={active?"up":"amber"}>{labels[view.status]??view.status}</span></div>
   <small>XAUUSD · M1 · Biquote indikatif · simulasi, bukan order broker</small>
-  <div className="eseWarmup"><span>{view.bars.toLocaleString("id-ID")} / 15.000 M1</span><span>{view.h1} / 250 H1</span></div>
-  <progress max={15000} value={Math.min(view.bars,15000)} aria-label="Kemajuan warm-up"/>
+  <div className="eseWarmup"><span>{view.bars.toLocaleString("id-ID")} / 9.000 M1</span><span>{view.h1} / 150 H1</span></div>
+  <progress max={9000} value={Math.min(view.bars,9000)} aria-label="Kemajuan warm-up"/>
   <small>{view.last!==null?"Candle terkonfirmasi: "+eseTime(view.last+1):"Menunggu candle terkonfirmasi"}</small>
   {view.status==="WARMING_UP"&&<p>Sinyal ditahan hingga data sumber yang sama mencukupi. Biarkan NTP terbuka agar histori terkumpul.</p>}
   {view.status==="GAP_BLOCKED"&&<p>Candle setelah aktivasi tidak lengkap. Sinyal ditahan hingga celah terisi; posisi terakhir bukan status broker.</p>}
