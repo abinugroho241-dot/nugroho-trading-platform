@@ -1,0 +1,45 @@
+name: SEDE Research Validation
+
+on:
+  push:
+    branches:
+      - research/sede-v1
+    paths:
+      - "research/sede/**"
+      - ".github/workflows/sede-validation.yml"
+  pull_request:
+    branches:
+      - research/sede-v1
+    paths:
+      - "research/sede/**"
+      - ".github/workflows/sede-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-sede:
+    name: SEDE Python tests and checkpoint integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: research/sede/requirements-test.txt
+      - name: Install pinned research dependencies
+        run: python -m pip install -r research/sede/requirements-test.txt
+      - name: Compile research modules
+        working-directory: research/sede
+        run: python -m py_compile discover.py report.py validate_checkpoint.py test_discover.py
+      - name: Run SEDE unit tests
+        working-directory: research/sede
+        run: python -m unittest -v test_discover.py
+      - name: Validate committed checkpoint artifacts
+        working-directory: research/sede
+        run: python validate_checkpoint.py
