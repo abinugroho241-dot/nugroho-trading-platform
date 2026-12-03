@@ -48,7 +48,23 @@ function plan(s:Setup,e:number,cost:number):Plan|null{
  if(risk<5-1e-7||reward<10-1e-7||rr<2-1e-7||score<90)return null;
  return {d,entry:e,sl:round(sl),tp:round(tp),risk,rr,score};
 }
-function run(raw:Bar[],year:number,mode:Mode,state:State,compound:boolean,cost:number){
+type Reverse="SWAP"|"RR2"|"ORIGINAL";
+function reversePlan(s:Setup,e:number,cost:number,reverse:Reverse):Plan|null{
+ const p=plan(s,e,cost);if(!p||reverse==="ORIGINAL")return p;
+ const d=-p.d;
+ let sl:number,tp:number;
+ if(reverse==="SWAP"){sl=p.tp;tp=p.sl;}
+ else{
+ const dist=p.risk, reward=Math.max(10,d===1?2*(dist+cost)+cost:2*(dist+cost)+cost,Math.abs(p.tp-e));
+ sl=d===1?Math.floor((e-dist)/TICK+1e-8)*TICK:Math.ceil((e+dist)/TICK-1e-8)*TICK;
+ const actualRisk=d*(e-sl), actualReward=Math.max(reward,2*(actualRisk+cost)+cost);
+ tp=d===1?Math.ceil((e+actualReward)/TICK-1e-8)*TICK:Math.floor((e-actualReward)/TICK+1e-8)*TICK;
+ }
+ const risk=d*(e-sl),reward=d*(tp-e),rr=(reward-cost)/(risk+cost);
+ if(!(sl>0&&tp>0&&risk>0&&reward>0)||reverse==="RR2"&&(risk<5-1e-7||reward<10-1e-7||rr<2-1e-7))return null;
+ return {d,entry:e,sl:round(sl),tp:round(tp),risk,rr,score:p.score};
+}
+function run(raw:Bar[],year:number,mode:Mode,state:State,compound:boolean,cost:number,reverse:Reverse){
  const l=frame(agg(raw,5),2,false),m=frame(agg(raw,60),3,true),h=frame(agg(raw,240),3,true),daily=frame(agg(raw,1440),3,true);
  let eq=state.balance,peak=state.peak,dd=state.maxDD,halt=state.halt,annualPeak=eq,annualDD=0;
  const initial=eq,trades:Trade[]=[],reasons:Record<string,number>={},equity:{time:number,value:number}[]=[];
@@ -65,7 +81,7 @@ function run(raw:Bar[],year:number,mode:Mode,state:State,compound:boolean,cost:n
  const d=hi>=60&&h.adx[hi]>=25&&h.atr[hi]>0&&Math.abs(h.fast[hi]-h.slow[hi])/h.atr[hi]>=.5?h.bias[hi]:0;
  if(Math.floor(x.t/1440)!==day){day=Math.floor(x.t/1440);dayStart=eq;lossesDay=0}
  if(pending){const s:Setup=pending;pending=null;if(!pos&&!halt&&d===s.d&&x.t===s.time&&eq>dayStart*.98&&lossesDay<3){
- const p=plan(s,x.o,cost);if(p){const lot=Math.floor(Math.min(60,(compound?eq:INITIAL)*.005/((p.risk+cost)*100))*100+1e-8)/100;if(lot>=.01&&eq-(p.risk+cost)*100*lot>=dayStart*.98){pos={p,lot,time:x.t,kind:s.kind};accepted++}else reject("size_or_daily_limit")}else reject("next_open_invalid")}else reject("next_open_blocked")}
+ const p=reversePlan(s,x.o,cost,reverse);if(p){const lot=Math.floor(Math.min(60,(compound?eq:INITIAL)*.005/((p.risk+cost)*100))*100+1e-8)/100;if(lot>=.01&&eq-(p.risk+cost)*100*lot>=dayStart*.98){pos={p,lot,time:x.t,kind:s.kind};accepted++}else reject("size_or_daily_limit")}else reject("next_open_invalid")}else reject("next_open_blocked")}
  while(ri<raw.length&&raw[ri].t<x.t+5){const z=raw[ri++];if(!pos)continue;const p=pos.p;
  const sl=p.d===1?z.l<=p.sl:z.h>=p.sl,tp=p.d===1?z.h>=p.tp:z.l<=p.tp;
  if(sl&&tp)amb++;if(sl){close(p.d===1?Math.min(z.o,p.sl):Math.max(z.o,p.sl),z.t+1,"SL");continue}if(tp){close(p.tp,z.t+1,"TP");continue}
@@ -103,7 +119,7 @@ function run(raw:Bar[],year:number,mode:Mode,state:State,compound:boolean,cost:n
  for(const b of raw){const z=months[new Date(b.t*60000).getUTCMonth()];z.m1++;z.first=Math.min(z.first,b.t);z.last=Math.max(z.last,b.t)}
  let bal=initial;const monthly=months.map((m,i)=>{const ts=trades.filter(t=>new Date((t.exitTime-1)*60000).toISOString().slice(0,7)===m.month),net=ts.reduce((s,t)=>s+t.net,0),start=bal;bal+=net;return {month:m.month,m1:m.m1,coverage:!m.m1?"NO_DATA":new Date(m.first*60000).getUTCDate()<=4&&new Date(m.last*60000).getUTCDate()>=new Date(Date.UTC(year,i+1,0)).getUTCDate()-4?"SPAN_OK_GAPS_UNAUDITED":"PARTIAL",trades:ts.length,wins:ts.filter(t=>t.net>0).length,net:m.m1?round(net):null,returnPct:m.m1?100*net/start:null,balance:m.m1?round(bal):null}})
  const wins=trades.filter(t=>t.net>0),losses=trades.filter(t=>t.net<0),gp=wins.reduce((s,t)=>s+t.net,0),gl=-losses.reduce((s,t)=>s+t.net,0),R=trades.reduce((s,t)=>s+t.R,0);
- return {year,mode,initial,ending:round(eq),net:round(eq-initial),bars:{m1:raw.length},first:new Date(raw[0].t*60000).toISOString(),last:new Date(raw.at(-1)!.t*60000).toISOString(),n:trades.length,w:wins.length,losses:losses.length,gp,gl,R,pf:gl?gp/gl:null,wr:trades.length?100*wins.length/trades.length:null,annualDD:annualDD*100,signals,accepted,amb,reasons,monthly,trades,equity,state:{balance:round(eq),peak:round(peak),maxDD:dd,halt}};
+ return {year,mode,reverse,initial,ending:round(eq),net:round(eq-initial),bars:{m1:raw.length},first:new Date(raw[0].t*60000).toISOString(),last:new Date(raw.at(-1)!.t*60000).toISOString(),n:trades.length,w:wins.length,losses:losses.length,gp,gl,R,pf:gl?gp/gl:null,wr:trades.length?100*wins.length/trades.length:null,annualDD:annualDD*100,signals,accepted,amb,reasons,monthly,trades,equity,state:{balance:round(eq),peak:round(peak),maxDD:dd,halt}};
 }
 const modes:Mode[]=["PULLBACK","BREAK_RETEST","ZONE_REJECT","SWEEP","ALL"];
 import { unzipSync,strFromU8 } from "fflate";
@@ -121,7 +137,7 @@ function parseRows(csv:string,year:number,reference:boolean):Bar[]{
  return out;
 }
 function validate(raw:Bar[]){if(!raw.length)throw Error("NO_DATA");let gaps=0;for(let i=1;i<raw.length;i++){if(raw[i].t<=raw[i-1].t)throw Error("DUPLICATE_OR_UNSORTED_TIMESTAMP");if(raw[i].t-raw[i-1].t>5)gaps++}return {duplicates:0,gapsOver5Min:gaps}}
-async function referenceGroup(group:string,compound:boolean,mode:Mode,state:State,cost:number){
+async function referenceGroup(group:string,compound:boolean,mode:Mode,state:State,cost:number,reverse:Reverse){
  const expected=GROUPS[group];if(!expected)throw Error("UNKNOWN_REFERENCE_GROUP");
  const url="https://codeload.github.com/parshant65-lang/Gold-XAUUSD-1m-"+group+"-Historical-Data/zip/refs/heads/main";
  const res=await fetch(url,{signal:AbortSignal.timeout(45000),cache:"no-store"});if(!res.ok)throw Error("REFERENCE_HTTP_"+res.status);
@@ -131,26 +147,26 @@ async function referenceGroup(group:string,compound:boolean,mode:Mode,state:Stat
  const keys=Object.keys(files).sort();if(!keys.length)throw Error("REFERENCE_NO_CSV");
  const [first,last]=group.split("-").map(Number);const results=[];for(let year=first;year<=last;year++){const raw:Bar[]=[];for(const k of keys){if(k.includes("/XAUUSD_1m_"+year+"-"))for(const bar of parseRows(strFromU8(files[k]),year,true))raw.push(bar)}
  if(!raw.length){results.push({year,status:"NO_DATA"});continue}
- const audit=validate(raw);const r=run(raw,year,mode,state,compound,cost);state=r.state;results.push({status:"PASS",audit,...r});}
- return {status:"PASS",version:"NHC Hybrid V2.1-dev",source:url,archiveSha256:hash,group,mode,compound,cost,state,results};
+ const audit=validate(raw);const r=run(raw,year,mode,state,compound,cost,reverse);state=r.state;results.push({status:"PASS",audit,...r});}
+ return {status:"PASS",version:"NHC Reverse V2.1 research",source:url,archiveSha256:hash,group,mode,compound,cost,state,results};
 }
-async function partial2026(compound:boolean,mode:Mode,state:State,cost:number){
+async function partial2026(compound:boolean,mode:Mode,state:State,cost:number,reverse:Reverse){
  const r=await fetch(ARCHIVE_URL,{signal:AbortSignal.timeout(45000),cache:"no-store"});if(!r.ok)throw Error("ARCHIVE_HTTP_"+r.status);
  const zip=new Uint8Array(await r.arrayBuffer()),files=unzipSync(zip,{filter(i){return /(?:^|\/)xauusd_m1\.csv$/i.test(i.name)&&i.originalSize<350*1024*1024}}),key=Object.keys(files)[0];if(!key)throw Error("NO_M1_CSV");
  const raw=parseRows(strFromU8(files[key]),2026,false).filter(b=>b.t<Date.UTC(2026,11,3)/60000);const audit=validate(raw);
- return {status:"PASS",version:"NHC Hybrid V2.1-dev",source:SOURCE_PAGE,partial:true,audit,...run(raw,2026,mode,state,compound,cost)};
+ return {status:"PASS",version:"NHC Reverse V2.1 research",source:SOURCE_PAGE,partial:true,audit,...run(raw,2026,mode,state,compound,cost,reverse)};
 }
 
 export async function GET(request:Request){
- if(process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="feature/nhc-hybrid-v21-research")return Response.json({error:"PREVIEW_ONLY"},{status:403});
- const q=new URL(request.url).searchParams,mode=(q.get("mode")??"ALL") as Mode,compound=q.get("compound")!=="0",cost=Number(q.get("cost")??.42);
- if(!modes.includes(mode)||![.42,.63,.84].includes(cost))return Response.json({error:"INVALID_CONFIG"},{status:400});
+ if(process.env.VERCEL_ENV!=="preview"||process.env.VERCEL_GIT_COMMIT_REF!=="feature/nhc-reverse-v21-research")return Response.json({error:"PREVIEW_ONLY"},{status:403});
+ const q=new URL(request.url).searchParams,mode=(q.get("mode")??"ALL") as Mode,compound=q.get("compound")!=="0",cost=Number(q.get("cost")??.42),reverse=(q.get("reverse")??"RR2") as Reverse;
+ if(!["SWAP","RR2","ORIGINAL"].includes(reverse)||!modes.includes(mode)||![.42,.63,.84].includes(cost))return Response.json({error:"INVALID_CONFIG"},{status:400});
  const state:State={balance:Number(q.get("balance")??INITIAL),peak:Number(q.get("peak")??INITIAL),maxDD:Number(q.get("dd")??0),halt:q.get("halt")==="1"};
  if(![state.balance,state.peak,state.maxDD].every(Number.isFinite)||state.balance<=0||state.peak<state.balance||state.maxDD<0||state.maxDD>1||state.maxDD>=.15&&!state.halt)return Response.json({error:"INVALID_CHECKPOINT"},{status:400});
- const limitations=["Independent opportunity methods differ from original HPMS sequence; scores are rules, not probabilities","Annual signal warmup resets and year-end liquidation; balance and drawdown carried via checkpoints; not uninterrupted position simulation","H4/H1/M5, D1 target structure; fixed costs proxy, no swap/margin, incomplete session calendar","XAUUSD only; reference 2004–2025, Sepaul 2026 partial"];
- try{const group=q.get("group");if(group)return Response.json({...await referenceGroup(group,compound,mode,state,cost),limitations});if(q.get("year")==="2026")return Response.json({...await partial2026(compound,mode,state,cost),limitations});
+ const limitations=["SWAP reverses direction and exchanges original SL/TP: violates minimum reward/risk and TP, diagnostic only. RR2 reverses direction and projects geometric target with original risk distance: not structural target; original score is signal quality only, not reverse confidence. No live orders.","Independent opportunity methods differ from original HPMS sequence; scores are rules, not probabilities","Annual signal warmup resets and year-end liquidation; balance and drawdown carried via checkpoints; not uninterrupted position simulation","H4/H1/M5, D1 target structure; fixed costs proxy, no swap/margin, incomplete session calendar","XAUUSD only; reference 2004–2025, Sepaul 2026 partial"];
+ try{const group=q.get("group");if(group)return Response.json({...await referenceGroup(group,compound,mode,state,cost,reverse),limitations});if(q.get("year")==="2026")return Response.json({...await partial2026(compound,mode,state,cost,reverse),limitations});
  const year=Number(q.get("year")??2025);if(!Number.isInteger(year)||year<2021||year>2025)return Response.json({error:"INVALID_YEAR"},{status:400});
  const r=await fetch(ARCHIVE_URL,{signal:AbortSignal.timeout(45000),cache:"no-store"});if(!r.ok)throw Error("ARCHIVE_HTTP_"+r.status);const data=parseGoldM1Archive(new Uint8Array(await r.arrayBuffer()),year);const raw=data.series.candles.map(c=>({t:Date.parse(c.date)/60000,o:c.open,h:c.high,l:c.low,c:c.close}));validate(raw);
- return Response.json({status:"PASS",version:"NHC Hybrid V2.1-dev",source:SOURCE_PAGE,limitations,...run(raw,year,mode,state,compound,cost)});
+ return Response.json({status:"PASS",version:"NHC Reverse V2.1 research",source:SOURCE_PAGE,limitations,...run(raw,year,mode,state,compound,cost,reverse)});
  }catch(e){return Response.json({status:"ERROR",error:e instanceof Error?e.message:"UNKNOWN"},{status:502})}
 }
