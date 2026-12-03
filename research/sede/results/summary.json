@@ -1,0 +1,12 @@
+{
+  "hypotheses": 4284,
+  "qualified_months": 267,
+  "discovery_months": 125,
+  "validation_months": 72,
+  "recent_months": 70,
+  "discovery_positive_net": 0,
+  "discovery_fdr": 0,
+  "discovery_eligible": 0,
+  "shortlisted": 0,
+  "passed_both": 0
+}

@@ -1,0 +1,16 @@
+{
+  "raw_rows": 7109742,
+  "valid_rows": 7109742,
+  "files": 5861,
+  "timestamp_mismatch": 0,
+  "invalid_ohlc": 0,
+  "duplicates": 0,
+  "first": "2004-06-11 07:18:00+00:00",
+  "last": "2026-11-11 13:11:00+00:00",
+  "gaps": 214392,
+  "tick_volume_missing": 0,
+  "tick_volume_nonpositive": 0,
+  "sha256": "ce26ffea385221757964d9170aa503dcb686da7846cda74cfcd4f64f3edc6003",
+  "status": "WARNING",
+  "reason": "Coverage is sparse in early years; no verified bid/ask or exchange calendar."
+}
