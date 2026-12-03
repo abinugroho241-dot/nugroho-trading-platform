@@ -1,6 +1,6 @@
 # SEDE V1.0 — checkpoint 01: statistical discovery
 
-**Status: NO STATISTICAL EDGE for the pre-defined hypothesis family.** This research is educational and does not authorize live trading. No production NTP changes.
+**Status: NOT CERTIFIED — independent audit found a likely +2h winter / +3h summer timestamp offset in the primary M1 archive. Existing UTC time-bin results are invalid pending timezone normalization and full rerun.** This research is educational and does not authorize live trading. No production NTP changes.
 
 Reproduce from four pinned archive clones: `python discover.py --data /path/archive1 /path/archive2 /path/archive3 /path/archive4 --out results` then `python -m unittest -v test_discover.py` and `python report.py`. Python 3, pandas 2.2.3, NumPy, SciPy 1.17.0, matplotlib and reportlab; PDF uses DejaVu fonts. See `research_protocol.md` for the frozen protocol. The second full run corrected the display of unavailable cell means from zero to NaN; no change to eligibility or discovery results. Three unit tests passed.
 
