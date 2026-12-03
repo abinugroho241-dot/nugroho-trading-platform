@@ -1,0 +1,13 @@
+{
+  "files": 5861,
+  "raw_rows": 7109742,
+  "invalid_ohlc": 0,
+  "duplicates": 0,
+  "valid_rows": 7109742,
+  "first": "2004-06-11 07:18:00+00:00",
+  "last": "2026-11-11 13:11:00+00:00",
+  "tick_volume_missing": 0,
+  "tick_volume_zero": 0,
+  "gaps_over_one_minute": 214392,
+  "sha256_concatenated_files": "ce26ffea385221757964d9170aa503dcb686da7846cda74cfcd4f64f3edc6003"
+}
