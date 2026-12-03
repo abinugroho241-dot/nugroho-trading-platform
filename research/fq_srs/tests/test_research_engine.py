@@ -10,7 +10,7 @@ def _make_prices(n=300):
     base = 2000 + np.sin(np.arange(n)/8)*2 + np.arange(n)*0.01
     def side(offset):
         close = base + offset
-        return pd.DataFrame({"timestamp": (ts.astype("int64")//1_000_000), "open": close, "high": close+0.3, "low": close-0.3, "close": close})
+        return pd.DataFrame({"timestamp": ts.map(lambda value: int(value.timestamp() * 1000)), "open": close, "high": close+0.3, "low": close-0.3, "close": close})
     return side(-0.1), side(0.1)
 
 def test_load_bid_ask_and_resample(tmp_path):
