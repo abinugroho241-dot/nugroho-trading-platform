@@ -31,13 +31,14 @@ type Pending={d:number,i:number,inv:number,broken:number,wick:number,dep:boolean
 type Plan={d:number,entry:number,sl:number,tp:number,risk:number,reward:number,rr:number,netRR:number,score:number};
 type Signal={p:Pending,atr:number,targets:number[],scoreBase:number,plan:Plan,signalTime:number};
 type Trade={entryTime:number,exitTime:number,side:string,entry:number,sl:number,tp:number,exit:number,rr:number,score:number,lot:number,gross:number,net:number,R:number,reason:string,sweepTime:number,bosTime:number,signalTime:number,structure:string,equity:number};
-function plan(d:number,e:number,inv:number,targets:number[],atr:number,base:number):Plan|null{
- if(d*(e-inv)<=0)return null;const ahead=targets.filter(x=>d*(x-e)>0);if(!ahead.length)return null;
+function plan(d:number,e:number,inv:number,targets:number[],atr:number,base:number,why?:(s:string)=>void):Plan|null{
+ const fail=(reason:string):null=>{why?.("detail_"+reason);return null};
+ if(d*(e-inv)<=0)return fail("invalid_entry");const ahead=targets.filter(x=>d*(x-e)>0);if(!ahead.length)return fail("no_opposing_target");
  const nearest=d===1?Math.min(...ahead):Math.max(...ahead);const raw=d===1?Math.min(inv-.1*atr,e-50*PIP):Math.max(inv+.1*atr,e+50*PIP);
  const sl=d===1?Math.floor(raw/TICK+1e-8)*TICK:Math.ceil(raw/TICK-1e-8)*TICK;
  const t=nearest-d*.05*atr,tp=d===1?Math.floor(t/TICK+1e-8)*TICK:Math.ceil(t/TICK-1e-8)*TICK;
  const risk=d*(e-sl),reward=d*(tp-e),rr=reward/risk,netRR=(reward-COST)/(risk+COST),score=base+(netRR>=2.5?3:0);
- if(risk<50*PIP-1e-8||reward<100*PIP-1e-8||netRR<2-1e-8||score<90)return null;return {d,entry:e,sl:round(sl),tp:round(tp),risk,reward,rr,netRR,score}
+ if(risk<50*PIP-1e-8)return fail("minimum_sl");if(reward<100*PIP-1e-8)return fail("minimum_tp");if(netRR<2-1e-8)return fail("minimum_net_rr");if(score<90)return fail("score_below_90");return {d,entry:e,sl:round(sl),tp:round(tp),risk,reward,rr,netRR,score}
 }
 function run(raw:Bar[],year:number,compound:boolean){
  const l=frame(agg(raw,5),2,false),m=frame(agg(raw,15),3,true),h=frame(agg(raw,60),3,true);
@@ -68,7 +69,7 @@ function run(raw:Bar[],year:number,compound:boolean){
  if(x.l<=p.broken+.2*a&&x.h>=p.broken-.2*a&&d*(x.c-p.broken)>0&&d*(x.c-x.o)>0){pend=null;p.ret=d*(x.c-p.broken)/a;
  const ar=l.atr.slice(i-101,i-1).sort((a,b)=>a-b),med=(ar[49]+ar[50])/2;if(!(med>0&&a/med>=.5&&a/med<=2.5)){reject("volatility");continue}
  const base=8+2*Number(Math.abs(h.slope[hi])>=.2)+8+2*Number(h.adx[hi]>=30)+8+2*Number(p.dep)+12+3*Number(p.wick>=.55)+12+3*Number(p.body>=.8)+8+2*Number(p.ret>=.1)+12+5+8+2*Number(d*(m.fast[mi]-m.slow[mi])>0);
- const q=plan(d,x.c,p.inv,targets,a,base);if(q){sig={p,atr:a,targets,scoreBase:base,plan:q,signalTime:x.t+5};candidates++}else reject("target_rr_or_score")}
+ const q=plan(d,x.c,p.inv,targets,a,base,reject);if(q){sig={p,atr:a,targets,scoreBase:base,plan:q,signalTime:x.t+5};candidates++}else reject("target_rr_or_score")}
  continue;
  }
  const wick=(d===1?Math.min(x.o,x.c)-x.l:x.h-Math.max(x.o,x.c))/(x.h-x.l),ext=d===1?x.l:x.h,broken=d===1?l.hi[i-1]:l.lo[i-1],ib=l.internal[i-1];
@@ -102,12 +103,12 @@ async function referenceGroup(group:string,compound:boolean){
  const res=await fetch(url,{signal:AbortSignal.timeout(45000),cache:"no-store"});if(!res.ok)throw Error("REFERENCE_HTTP_"+res.status);
  const zip=new Uint8Array(await res.arrayBuffer());if(zip.byteLength>250*1024*1024)throw Error("REFERENCE_ARCHIVE_TOO_LARGE");
  const hash=createHash("sha256").update(zip).digest("hex");if(hash!==expected)throw Error("REFERENCE_SHA256_MISMATCH");
- let extracted=0;const files=unzipSync(zip,{filter(info){const ok=/\/XAUUSD_1m_\d{4}-\d{2}-\d{2}\.csv$/i.test(info.name);if(ok){extracted+=info.originalSize;if(extracted>500*1024*1024)throw Error("EXTRACTED_LIMIT")}return ok}});
+ let extracted=0;const skippedCSV:string[]=[];let allCSV=0;const files=unzipSync(zip,{filter(info){if(/\.csv$/i.test(info.name))allCSV++;const ok=/\/XAUUSD_1m_\d{4}-\d{2}-\d{2}\.csv$/i.test(info.name);if(!ok&&/\.csv$/i.test(info.name))skippedCSV.push(info.name);if(ok){extracted+=info.originalSize;if(extracted>500*1024*1024)throw Error("EXTRACTED_LIMIT")}return ok}});
  const keys=Object.keys(files).sort();if(!keys.length)throw Error("REFERENCE_NO_CSV");
  const [first,last]=group.split("-").map(Number);const results=[];for(let year=first;year<=last;year++){const raw:Bar[]=[];for(const k of keys){if(k.includes("/XAUUSD_1m_"+year+"-"))for(const bar of parseRows(strFromU8(files[k]),year,true))raw.push(bar)}
  if(!raw.length){results.push({year,status:"NO_DATA"});continue}
  const audit=validate(raw);results.push({status:"PASS",audit,...run(raw,year,compound)});}
- return {status:"PASS",version:"HPMS V1.0-native-dev",source:url,archiveSha256:hash,group,config,limitations:["Reference feed differs from Sepaul; keep results separate","Yearly resets and warm-up; not continuous equity","Costs are fixed proxy; no swap or actual bid/ask","No full-session calendar audit"],results};
+ return {status:"PASS",version:"HPMS V1.0-native-dev",source:url,archiveSha256:hash,group,csvAudit:{allCSV,selectedCSV:keys.length,skippedCSV,parsedRows:results.reduce((s,r)=>s+("bars" in r?(r.bars?.m1??0):0),0)},config,limitations:["Reference feed differs from Sepaul; keep results separate","Yearly resets and warm-up; not continuous equity","Costs are fixed proxy; no swap or actual bid/ask","No full-session calendar audit"],results};
 }
 async function partial2026(compound:boolean){
  const r=await fetch(ARCHIVE_URL,{signal:AbortSignal.timeout(45000),cache:"no-store"});if(!r.ok)throw Error("ARCHIVE_HTTP_"+r.status);
