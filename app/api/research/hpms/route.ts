@@ -51,7 +51,7 @@ function run(raw:Bar[],year:number,compound:boolean){
  const d=hi>=0&&h.adx[hi]>=25&&Math.abs(h.fast[hi]-h.slow[hi])/h.atr[hi]>=.5?h.bias[hi]:0;
  const dayNow=Math.floor(x.t/1440);if(dayNow!==day){day=dayNow;dailyStart=eq;lossesDay=0}
  const ready=i>=101&&mi>=0&&hi>=60;
- if(sig){const s=sig;sig=null;if(!pos&&!stopped&&d===s.p.d&&eq>dailyStart*.98&&lossesDay<3&&s.p.d*(s.plan.tp-x.o)>0&&x.t===s.signalTime){
+ if(sig){const s:Signal=sig;sig=null;if(!pos&&!stopped&&d===s.p.d&&eq>dailyStart*.98&&lossesDay<3&&s.p.d*(s.plan.tp-x.o)>0&&x.t===s.signalTime){
  const q=plan(s.p.d,x.o,s.p.inv,s.targets,s.atr,s.scoreBase);if(q){const lot=Math.min(60,Math.floor((compound?eq:10000)*.005/((q.risk+COST)*100)*100+1e-8)/100);if(lot>=.01&&eq-(q.risk+COST)*100*lot>=dailyStart*.98){pos={p:q,lot,entryTime:x.t,sig:s};openRisk=Math.max(openRisk,(q.risk+COST)*100*lot)}else reject("risk_or_min_lot")}else reject("next_open_revalidation")}else reject("next_open_regime_gap_or_risk")}
  while(ri<raw.length&&raw[ri].t<x.t+5){const z=raw[ri++];if(!pos||z.t<x.t)continue;const p=pos.p;
  const sl=p.d===1?z.l<=p.sl:z.h>=p.sl,tp=p.d===1?z.h>=p.tp:z.l<=p.tp;
@@ -61,8 +61,8 @@ function run(raw:Bar[],year:number,compound:boolean){
  }
  markPeak=Math.max(markPeak,eq);markDD=Math.max(markDD,(markPeak-eq)/markPeak);
  if(!ready||pos||stopped){pend=null;continue}if(!d||!Number.isFinite(l.atr[i-1])||x.h<=x.l){pend=null;reject("regime_or_data");continue}
- const a=l.atr[i-1];if(a<=0)continue;const zs=m.zones[mi],targets=[...zs,...h.zones[hi]].filter(z=>z.side===-d).map(z=>z.p-d*.25*z.a);
- if(pend){const p=pend;if(p.d!==d||(d===1?x.l<=p.inv:x.h>=p.inv)){pend=null;reject("invalidated");continue}
+ const a=l.atr[i-1];if(a<=0)continue;const zs=m.zones[mi],targets:number[]=[...zs,...h.zones[hi]].filter(z=>z.side===-d).map(z=>z.p-d*.25*z.a);
+ if(pend){const p:Pending=pend;if(p.d!==d||(d===1?x.l<=p.inv:x.h>=p.inv)){pend=null;reject("invalidated");continue}
  if(p.bi<0){if(i-p.i>10){pend=null;reject("break_timeout")}else if(d*(x.c-p.broken)>.05*a&&d*(x.c-x.o)>=.5*a){p.bi=i;p.body=Math.abs(x.c-x.o)/a}continue}
  if(i-p.bi>15){pend=null;reject("retest_timeout");continue}
  if(x.l<=p.broken+.2*a&&x.h>=p.broken-.2*a&&d*(x.c-p.broken)>0&&d*(x.c-x.o)>0){pend=null;p.ret=d*(x.c-p.broken)/a;
