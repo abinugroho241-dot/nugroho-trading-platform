@@ -1,0 +1,74 @@
+name: FQ-SRS XAUUSD Data Download
+
+on:
+  workflow_dispatch:
+    inputs:
+      start_date:
+        description: "Start date UTC (YYYY-MM-DD), inclusive"
+        required: true
+        default: "2024-01-01"
+        type: string
+      end_date:
+        description: "End date UTC (YYYY-MM-DD), exclusive"
+        required: true
+        default: "2024-01-02"
+        type: string
+      timeframe:
+        description: "Historical candle resolution"
+        required: true
+        default: "m1"
+        type: choice
+        options: [m1, m5]
+
+permissions:
+  contents: read
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Validate requested date range
+        id: range
+        env:
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+        run: |
+          python - <<'PY'
+          import datetime as dt, os
+          start = dt.date.fromisoformat(os.environ["START_DATE"])
+          end = dt.date.fromisoformat(os.environ["END_DATE"])
+          days = (end - start).days
+          if days < 1 or days > 31:
+              raise SystemExit("Date range must be 1-31 days per run (end date is exclusive).")
+          print(f"Validated UTC range: {start} to {end} ({days} days)")
+          PY
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Download XAUUSD bid candles
+        env:
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+          TIMEFRAME: ${{ inputs.timeframe }}
+        run: |
+          npx --yes dukascopy-node@1.52.0 -i xauusd -from "$START_DATE" -to "$END_DATE" -t "$TIMEFRAME" -f csv -p bid --retries 3 --cache
+      - name: Download XAUUSD ask candles
+        env:
+          START_DATE: ${{ inputs.start_date }}
+          END_DATE: ${{ inputs.end_date }}
+          TIMEFRAME: ${{ inputs.timeframe }}
+        run: |
+          npx --yes dukascopy-node@1.52.0 -i xauusd -from "$START_DATE" -to "$END_DATE" -t "$TIMEFRAME" -f csv -p ask --retries 3 --cache
+      - name: Inventory downloaded files
+        run: |
+          find download -maxdepth 1 -type f -name '*.csv' -printf '%f %s bytes\n'
+          test "$(find download -maxdepth 1 -type f -name '*.csv' | wc -l)" -ge 2
+      - name: Upload raw bid/ask CSV files
+        uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-${{ inputs.timeframe }}-${{ inputs.start_date }}-to-${{ inputs.end_date }}
+          path: download/*.csv
+          if-no-files-found: error
+          retention-days: 14
