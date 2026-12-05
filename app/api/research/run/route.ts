@@ -53,7 +53,9 @@ export async function POST(request: Request) {
   let body: RunRequest;
   try { body = await request.json(); }
   catch { return Response.json({ error: "Request must be valid JSON." }, { status: 400 }); }
-  if (typeof body.csv !== "string" || body.csv.length < 40 || body.csv.length > 4_000_000)
+  if (!body || typeof body !== "object" || Array.isArray(body)) return Response.json({error:"Expected JSON object"},{status:400});
+  if ([body.symbol,body.market,body.timeframe,body.asOf].some(v=>v!==undefined && typeof v!=="string")) return Response.json({error:"Invalid dataset metadata"},{status:400});
+  if (typeof body.csv !== "string" || body.csv.length < 40 || Buffer.byteLength(body.csv,"utf8") > 4_000_000)
     return Response.json({ error: "Upload a CSV between 40 bytes and 4 MB." }, { status: 400 });
   const strategies = body.strategies ?? ["momentum"];
   if (!Array.isArray(strategies) || strategies.length < 1 || strategies.length > 3 ||
@@ -118,6 +120,6 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown research runner error.";
     const unavailable = message.includes("ENOENT") || message.includes("Python runtime");
-    return Response.json({ error: unavailable ? "Python runtime unavailable. Install Python 3.11+, pandas and the laboratory package on this server." : message }, { status: unavailable ? 503 : 422 });
+    return Response.json({ error: unavailable ? "Python runtime unavailable. Install Python 3.11+, pandas and the laboratory package on this server." : "Research failed. Check dataset and experiment parameters." }, { status: unavailable ? 503 : 422 });
   } finally { await rm(work, { recursive: true, force: true }); }
 }
