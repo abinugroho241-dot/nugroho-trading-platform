@@ -27,7 +27,7 @@ jobs:
       - run: npm run check
       - name: Exercise API against the real Python CLI
         run: |
-          LAB_ENABLE_RUNNER=true LAB_RUNNER_TOKEN=ci-smoke-secret npm run start -- --hostname 127.0.0.1 > /tmp/ntp-next.log 2>&1 &
+          LAB_ENABLE_RUNNER=true LAB_RUNNER_TOKEN=ci-smoke-secret LAB_ALLOWED_ORIGIN=http://127.0.0.1:3000 npm run start -- --hostname 127.0.0.1 > /tmp/ntp-next.log 2>&1 &
           echo $! > /tmp/ntp-next.pid
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/api/health >/dev/null; then break; fi
