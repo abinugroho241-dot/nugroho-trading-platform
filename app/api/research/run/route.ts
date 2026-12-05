@@ -68,14 +68,14 @@ export async function POST(request: Request) {
     else if (strategy === "sma_cross") grids[strategy] = { fast: [smaFast], slow: [smaSlow] };
     else grids[strategy] = {};
   }
+  const root = path.resolve(process.cwd(), "laboratory");
+  const work = await mkdtemp(path.join(tmpdir(), "ntp-research-"));
   const config = {
     data_path: path.join(work, "input.csv"),
     data: { as_of: body.asOf, symbol: (body.symbol || "CUSTOM").slice(0, 24), market: (body.market || "custom").slice(0, 32), source: "user_uploaded_csv", timeframe: body.timeframe || "1d" },
     experiments: grids,
     research: { train_size: trainSize, test_size: testSize, simulations, capital, fee_bps: feeBps, slippage_bps: slippageBps },
   };
-  const root = path.resolve(process.cwd(), "laboratory");
-  const work = await mkdtemp(path.join(tmpdir(), "ntp-research-"));
   try {
     await writeFile(path.join(work, "input.csv"), body.csv, "utf8");
     const configPath = path.join(work, "config.json");
