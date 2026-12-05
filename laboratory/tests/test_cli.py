@@ -29,4 +29,4 @@ class CliTests(unittest.TestCase):
                              {"report.json","summary.json","report.html","equity.csv"})
             summary=json.loads((root/"advanced"/"summary.json").read_text())
             self.assertEqual(summary["engine"],"advanced")
-            self.assertIsNotNone(summary["reports"][0]["bootstrap"])
+            self.assertEqual(len(summary["reports"][0]["bootstrap_by_fold"]),2)\n            self.assertTrue(all(x["horizon"]==5 for x in summary["reports"][0]["bootstrap_by_fold"]))
