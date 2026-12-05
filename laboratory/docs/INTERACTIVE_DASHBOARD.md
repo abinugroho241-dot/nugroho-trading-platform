@@ -6,13 +6,21 @@ The Next.js dashboard at `/` accepts a user-provided OHLCV CSV, validates bounde
 
 1. Install Node.js 22 and Python 3.11+.
 2. Install Python requirements: `python3 -m pip install -e ./laboratory`.
-3. Copy `.env.example` to `.env.local` and set `LAB_ENABLE_RUNNER=true`.
-4. Run `npm install && npm run dev`.
-5. Open `http://localhost:3000`, upload a CSV with timestamp/open/high/low/close columns and configure a research run.
+3. Copy `.env.example` to `.env.local`.
+4. Set `LAB_ENABLE_RUNNER=true` and set `LAB_RUNNER_TOKEN` to a long random secret.
+5. Run `npm install && npm run dev`.
+6. Open `http://localhost:3000`, enter the same runner token, upload a CSV with timestamp/open/high/low/close columns and configure a research run.
 
 ## Container deployment
 
-Build and run the root `Dockerfile`. It installs Node and a dedicated Python virtual environment with pandas. The API endpoint is guarded by `LAB_ENABLE_RUNNER=true`; keep it behind authentication or an access-controlled deployment before exposing it publicly.
+Build the root `Dockerfile`. Runner execution is disabled by default. Only enable it on a private network or behind an authenticated reverse proxy, and provide a unique secret:
+
+```bash
+docker build -t nugroho-trading-lab .
+docker run --rm -p 3000:3000 -e LAB_ENABLE_RUNNER=true -e LAB_RUNNER_TOKEN='YOUR_LONG_RANDOM_SECRET' nugroho-trading-lab
+```
+
+Enter that secret in the dashboard. Never commit it to GitHub or expose the service publicly without an access-control layer.
 
 ## Runtime constraints
 
@@ -21,6 +29,7 @@ Build and run the root `Dockerfile`. It installs Node and a dedicated Python vir
 - Maximum 5,000 Monte Carlo simulations.
 - Research subprocess hard timeout 45 seconds.
 - Temporary uploaded data and outputs are deleted after each request.
+- API requires a server-side token and rejects cross-origin requests.
 - No broker credentials, live trading or order execution.
 - Vercel/Node serverless deployments without a Python interpreter and pandas cannot execute this runner; the endpoint returns an explicit 503. Use the provided container or a secured Node host with Python installed.
 
