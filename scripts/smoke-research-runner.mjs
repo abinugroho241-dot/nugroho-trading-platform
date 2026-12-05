@@ -25,9 +25,12 @@ console.log("Python runner integration smoke test passed: 2 strategies × 3 OOS 
 
 const compared = await fetch("http://127.0.0.1:3000/api/research/run", {
  method:"POST", headers:{"content-type":"application/json","x-lab-token":"ci-smoke-secret"},
- body:JSON.stringify({csv:bars.join("\n"),strategies:["momentum"],mode:"comparison",optimize:true,trainSize:30,testSize:10,simulations:20,momentumLookback:5,asOf:"2024-03-01T23:59:59Z",timeframe:"1d"})
+ body:JSON.stringify({csv:bars.join("\n"),strategies:["momentum"],mode:"comparison",optimize:true,customGrid:{lookback:[3,5,8]},riskPercent:0.5,stopPercent:3,takePercent:6,exposurePercent:50,market:"forex",trainSize:30,testSize:10,simulations:20,momentumLookback:5,asOf:"2024-03-01T23:59:59Z",timeframe:"1d"})
 });
 const comparison = await compared.json();
 if (!compared.ok || comparison.report?.reports?.length !== 2) throw new Error(JSON.stringify(comparison));
 if (comparison.report.reports.some(r=>!r.complete || r.folds.length!==3)) throw new Error("Incomplete comparison");
 console.log("Advanced comparison and grid integration passed");
+
+if(comparison.report.assumptions.execution.risk_fraction!==0.005) throw new Error("Risk configuration not propagated");
+for(const market of ["crypto","equity","futures"]){const res=await fetch("http://127.0.0.1:3000/api/research/run",{method:"POST",headers:{"content-type":"application/json","x-lab-token":"ci-smoke-secret"},body:JSON.stringify({csv:bars.join("\n"),strategies:["buy_and_hold"],market,trainSize:30,testSize:10,simulations:10,asOf:"2024-03-01T23:59:59Z",timeframe:"1d"})});if(!res.ok)throw new Error("Market metadata test failed: "+market+" "+await res.text());}
