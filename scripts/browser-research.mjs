@@ -14,7 +14,10 @@ try {
  await page.getByLabel("Data as-of").fill("2024-03-01");
  await page.getByLabel("sma cross",{exact:true}).uncheck();
  await page.getByLabel("Momentum lookback").fill("5");
+ const pending=page.waitForResponse(r=>r.url().endsWith("/api/research/run")&&r.request().method()==="POST",{timeout:60000});
  await page.getByRole("button",{name:/Jalankan Research Runner/}).click();
+ const response=await pending;
+ if(!response.ok())throw new Error("Browser API status "+response.status()+": "+await response.text());
  await page.getByRole("heading",{name:"Strategy comparison"}).waitFor({timeout:60000});
  await page.getByText("momentum / advanced",{exact:true}).first().waitFor();
  await page.reload();
