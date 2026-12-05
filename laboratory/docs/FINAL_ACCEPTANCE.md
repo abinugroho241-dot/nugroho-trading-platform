@@ -30,3 +30,9 @@ Python: run 47487425229 passed at 590a305.
 Bias: SPY price-only series, dividends and corporate actions not independently verified, approximate UTC daily labels, no certified futures roll methodology. Independent OOS folds reset capital. Do not infer total returns or continuous portfolio results.
 Data rights: public accessibility is not permission to redistribute or automate. Yahoo endpoint is experimental; no redistribution rights established. FRED rights vary by series. No certified alternative futures source yet.
 Next: independently verify exchange calendars and provider rights, validate contract-specific futures data and price-domain assumptions, finish bias audit and run all release checks on final candidate. No release until 20/20.
+
+## External source review
+CME official historical archive: https://www.cmegroup.com/market-data/real-time-and-historical-data.html — paid archive, limited free samples; not a verified free 20-year replacement.
+CME schedule API: https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457217339 — one year historical schedule, insufficient for the target period.
+FinzData: https://finzdata.com/futures-data — free tier last 12 months, insufficient for 20 years. No account created or data purchased.
+These are documentation findings, not successful dataset ingestion or legal clearance. Do not mark futures, session completeness or data rights as passed. No automatic deletion of missing sessions, no synthetic replacement of negative prices. Python run 47487527620 passed at 7765fa7; web run 47487425140 passed at 590a305. Release remains HOLD.
