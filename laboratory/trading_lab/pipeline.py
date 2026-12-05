@@ -15,13 +15,13 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
                               test_size=test_size, objective="net_profit",
                               backtest_kwargs=dict(capital=capital, fee_bps=fee_bps,
                                   slippage_bps=slippage_bps, periods_per_year=periods_per_year))
-        folds, returns = [], []
+        folds, fold_returns = [], []
         for fold in result["folds"]:
             row = {k:v for k,v in fold.items() if k != "oos"}
             oos = fold["oos"]
             if oos is not None:
                 equity = pd.Series([capital, *oos["equity"].tolist()])
-                returns.extend(equity.pct_change().dropna().tolist())
+                fold_returns.append(equity.pct_change().dropna().tolist())
                 row["metrics"] = {k:v for k,v in oos.items() if k not in ("equity","closed_trade_pnl")}
                 row["equity"] = [{"timestamp":str(t),"value":float(v)} for t,v in oos["equity"].items()]
             else:
