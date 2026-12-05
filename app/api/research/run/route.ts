@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";\nimport { timingSafeEqual } from "node:crypto";
+import { spawn } from "node:child_process";
+import { timingSafeEqual } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,13 +8,12 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type RunRequest = {
-  csv?: string; strategies?: string[]; mode?: "baseline" | "advanced";
+  csv?: string; strategies?: string[];
   trainSize?: number; testSize?: number; simulations?: number;
   capital?: number; feeBps?: number; slippageBps?: number;
   asOf?: string; symbol?: string; market?: string; timeframe?: string;
   momentumLookback?: number; smaFast?: number; smaSlow?: number;
 };
-
 const integer = (n: unknown, min: number, max: number): n is number =>
   Number.isInteger(n) && Number(n) >= min && Number(n) <= max;
 const finite = (n: unknown, min: number, max: number): n is number =>
@@ -22,13 +22,13 @@ const finite = (n: unknown, min: number, max: number): n is number =>
 function runPython(python: string, cwd: string, config: string, output: string) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(python, ["-m", "trading_lab.cli", config, output], {
-      cwd, env: { ...process.env, PYTHONPATH: cwd }, stdio: ["ignore", "pipe", "pipe"],
+      cwd, env: { ...process.env, PYTHONPATH: cwd }, stdio: ["ignore", "ignore", "pipe"],
     });
     let stderr = "";
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-12000); });
     const timer = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("Research run exceeded 45 seconds.")); }, 45000);
-    child.once("error", (error) => { clearTimeout(timer); reject(error); });
-    child.once("close", (code) => {
+    child.once("error", error => { clearTimeout(timer); reject(error); });
+    child.once("close", code => {
       clearTimeout(timer);
       if (code === 0) resolve();
       else reject(new Error(stderr.includes("No such file or directory") ? "Python runtime or dependency unavailable." : (stderr || `Research runner exited with code ${code}.`)));
@@ -37,13 +37,22 @@ function runPython(python: string, cwd: string, config: string, output: string) 
 }
 
 export async function POST(request: Request) {
-  if (process.env.LAB_ENABLE_RUNNER !== "true") {
-    return Response.json({ error: "Python Research Runner is disabled. Configure LAB_ENABLE_RUNNER=true and install the laboratory requirements on the Node server." }, { status: 503 });
-  }
+  if (process.env.LAB_ENABLE_RUNNER !== "true")
+    return Response.json({ error: "Python Research Runner is disabled. Configure it on a secured Node server." }, { status: 503 });
+  const expectedToken = process.env.LAB_RUNNER_TOKEN || "";
+  const suppliedToken = request.headers.get("x-lab-token") || "";
+  const expectedBytes = Buffer.from(expectedToken);
+  const suppliedBytes = Buffer.from(suppliedToken);
+  if (!expectedToken)
+    return Response.json({ error: "Runner is not configured: LAB_RUNNER_TOKEN is missing." }, { status: 503 });
+  if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes))
+    return Response.json({ error: "Runner access token is invalid." }, { status: 401 });
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return Response.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  if (origin && origin !== new URL(request.url).origin)
+    return Response.json({ error: "Cross-origin request rejected." }, { status: 403 });
   let body: RunRequest;
-  try { body = await request.json(); } catch { return Response.json({ error: "Request must be valid JSON." }, { status: 400 }); }
+  try { body = await request.json(); }
+  catch { return Response.json({ error: "Request must be valid JSON." }, { status: 400 }); }
   if (typeof body.csv !== "string" || body.csv.length < 40 || body.csv.length > 4_000_000)
     return Response.json({ error: "Upload a CSV between 40 bytes and 4 MB." }, { status: 400 });
   const strategies = body.strategies ?? ["momentum"];
@@ -61,7 +70,7 @@ export async function POST(request: Request) {
       !integer(smaSlow, 2, 500) || smaFast >= smaSlow)
     return Response.json({ error: "One or more research parameters are outside supported limits." }, { status: 400 });
   if (!body.asOf || !Number.isFinite(Date.parse(body.asOf)))
-    return Response.json({ error: "Provide a valid as-of date for the uploaded market data." }, { status: 400 });
+    return Response.json({ error: "Provide a valid as-of date for uploaded market data." }, { status: 400 });
   const grids: Record<string, Record<string, number[]>> = {};
   for (const strategy of strategies) {
     if (strategy === "momentum") grids[strategy] = { lookback: [momentumLookback] };
@@ -70,13 +79,16 @@ export async function POST(request: Request) {
   }
   const root = path.resolve(process.cwd(), "laboratory");
   const work = await mkdtemp(path.join(tmpdir(), "ntp-research-"));
-  const config = {
-    data_path: path.join(work, "input.csv"),
-    data: { as_of: body.asOf, symbol: (body.symbol || "CUSTOM").slice(0, 24), market: (body.market || "custom").slice(0, 32), source: "user_uploaded_csv", timeframe: body.timeframe || "1d" },
-    experiments: grids,
-    research: { train_size: trainSize, test_size: testSize, simulations, capital, fee_bps: feeBps, slippage_bps: slippageBps },
-  };
   try {
+    const config = {
+      data_path: path.join(work, "input.csv"),
+      data: { as_of: body.asOf, symbol: (body.symbol || "CUSTOM").slice(0, 24),
+        market: (body.market || "custom").slice(0, 32), source: "user_uploaded_csv",
+        timeframe: body.timeframe || "1d" },
+      experiments: grids,
+      research: { train_size: trainSize, test_size: testSize, simulations,
+        capital, fee_bps: feeBps, slippage_bps: slippageBps },
+    };
     await writeFile(path.join(work, "input.csv"), body.csv, "utf8");
     const configPath = path.join(work, "config.json");
     const outputPath = path.join(work, "output");
