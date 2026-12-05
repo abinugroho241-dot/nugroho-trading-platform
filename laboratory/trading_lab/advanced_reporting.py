@@ -1,4 +1,4 @@
-"""Adapt independent advanced folds to the common reporting schema."""
+"""Adapt advanced research folds without crossing reset boundaries."""
 import pandas as pd
 from trading_lab.monte_carlo import bootstrap_returns
 from trading_lab.risk import historical_tail_risk
@@ -20,5 +20,7 @@ def normalize_advanced(result, *, capital=10000., simulations=1000, seed=42):
                 "Bootstrap omitted if equity is nonpositive or returns invalid"],
             "reports":[{"strategy":result["strategy"],"folds":folds,
                         "complete":True,"unused_tail_bars":result["unused_tail_bars"],
-                        "tail_risk":historical_tail_risk(returns) if valid else None,
-                        "bootstrap":bootstrap_returns(returns,capital=capital,simulations=simulations,seed=seed) if valid else None}]}
+                        "tail_risk_by_fold":[historical_tail_risk(rr) for rr in fold_returns] if valid else [],
+                        "bootstrap_by_fold":[bootstrap_returns(rr,capital=capital,simulations=simulations,
+                            seed=seed+i,horizon=len(rr)) for i,rr in enumerate(fold_returns)] if valid else [],
+                        "bootstrap_scope":"independent_fold_simulations_not_concatenated"}]}
