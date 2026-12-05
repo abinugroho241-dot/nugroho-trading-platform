@@ -12,7 +12,7 @@ def main():
     for symbol,market in [("SPY","equity"),("ES=F","futures"),("CL=F","futures")]:
         row={"symbol":symbol,"market":market,"certified":False}
         try:
-            url="https://query1.finance.yahoo.com/v8/finance/chart/"+quote(symbol,safe="")+"?period1=1072915200&period2=1735689600&interval=1d"
+            url="https://query1.finance.yahoo.com/v8/finance/chart/"+quote(symbol,safe="")+"?period1=1072915200&period2=1735689600&interval=1d&events=div%2Csplits"
             with urlopen(Request(url,headers={"User-Agent":"Mozilla/5.0"}),timeout=30) as response:
                 raw=response.read(8_000_001)
             if len(raw)>8_000_000: raise ValueError("Oversize response")
@@ -21,7 +21,17 @@ def main():
             frame=pd.DataFrame(chart["indicators"]["quote"][0])
             frame["timestamp"]=pd.to_datetime(chart["timestamp"],unit="s",utc=True).normalize()+pd.Timedelta(hours=23,minutes=59,seconds=59)
             row["observed_dates"]=[str(t.date()) for t in frame["timestamp"]]
+            events=chart.get("events",{})
             row["corporate_action_metadata_present"]="events" in chart
+            row["reported_dividend_events"]=len(events.get("dividends",{}))
+            row["reported_split_events"]=len(events.get("splits",{}))
+            adjusted=chart["indicators"].get("adjclose",[])
+            if adjusted:
+                a=pd.Series(adjusted[0]["adjclose"],dtype=float)
+                ratio=a/frame["close"]
+                row["adjusted_close_missing"]=int(a.isna().sum())
+                row["adjustment_ratio_changes"]=int((ratio.diff().abs()>1e-6).sum())
+            row["corporate_actions_certified"]=False
             missing=frame[["open","high","low","close"]].isna().any(axis=1)
             row.update(raw_rows=len(frame),missing_ohlc_rows=int(missing.sum()),missing_ohlc_dates=[str(t) for t in frame.loc[missing,"timestamp"]],nonpositive_ohlc_rows=int((frame[["open","high","low","close"]]<=0).any(axis=1).sum()))
             # Do not silently drop missing sessions or invent prices.
