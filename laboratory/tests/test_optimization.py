@@ -18,5 +18,8 @@ class OptimizationTests(unittest.TestCase):
         r = grid_search(self.bars, "momentum", {"lookback":[100]})
         self.assertIsNone(r["best"])
     def test_minimize_drawdown(self):
-        r = grid_search(self.bars, "momentum", {"lookback":[2,100]}, objective="max_drawdown")
+        bars = self.bars.copy()
+        bars.loc[10:, "open"] = 80.0
+        bars.loc[10:, "close"] = 80.0
+        r = grid_search(bars, "momentum", {"lookback":[2,100]}, objective="max_drawdown")
         self.assertEqual(r["best"]["params"], {"lookback":100})
