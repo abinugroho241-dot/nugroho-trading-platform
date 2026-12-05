@@ -22,3 +22,12 @@ if (!payload.report || payload.report.reports?.length !== 2) throw new Error("Ex
 if (payload.report.reports.some(r => !r.complete || r.folds.length !== 3)) throw new Error("Expected three complete OOS folds per strategy.");
 if (payload.report.reports.some(r => r.bootstrap_by_fold?.length !== 3)) throw new Error("Expected fold-isolated Monte Carlo results.");
 console.log("Python runner integration smoke test passed: 2 strategies × 3 OOS folds.");
+
+const compared = await fetch("http://127.0.0.1:3000/api/research/run", {
+ method:"POST", headers:{"content-type":"application/json","x-lab-token":"ci-smoke-secret"},
+ body:JSON.stringify({csv:bars.join("\n"),strategies:["momentum"],mode:"comparison",optimize:true,trainSize:30,testSize:10,simulations:20,momentumLookback:5,asOf:"2024-03-01T23:59:59Z",timeframe:"1d"})
+});
+const comparison = await compared.json();
+if (!compared.ok || comparison.report?.reports?.length !== 2) throw new Error(JSON.stringify(comparison));
+if (comparison.report.reports.some(r=>!r.complete || r.folds.length!==3)) throw new Error("Incomplete comparison");
+console.log("Advanced comparison and grid integration passed");
