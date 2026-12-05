@@ -35,3 +35,5 @@ jobs:
         with:
           name: xauusd-htf-sweep-v18
           path: /tmp/htf-sweep/
+
+# reproducible V1.8 execution
