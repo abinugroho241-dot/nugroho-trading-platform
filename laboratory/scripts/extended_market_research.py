@@ -21,6 +21,6 @@ def main():
             raise RuntimeError("Incomplete folds")
         print(json.dumps({"symbol":symbol,"bars":len(bars),"sha256":audit["dataset_sha256"],
              "strategies":[{"name":r["strategy"],"folds":len(r["folds"]),
-              "fold_metrics":[f["metrics"] for f in r["folds"]],"bootstrap":r["bootstrap"]} for r in report["reports"]]},allow_nan=False))
+              "fold_metrics":[f["metrics"] for f in r["folds"]],"bootstrap_by_fold":r["bootstrap_by_fold"]} for r in report["reports"]]},allow_nan=False))
 if __name__=="__main__":
     main()
