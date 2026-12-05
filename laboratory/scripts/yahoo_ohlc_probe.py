@@ -5,6 +5,7 @@ from urllib.parse import quote
 from pathlib import Path
 import pandas as pd
 from trading_lab.data import load_ohlcv
+from trading_lab.pipeline import research
 
 def main():
     results=[]
@@ -26,6 +27,13 @@ def main():
             frame.to_csv(path,index=False)
             bars,quality=load_ohlcv(path,as_of="2024-12-31T23:59:59Z",symbol=symbol,market=market,source=url,timeframe="1d")
             row.update(rows=len(bars),quality=quality,limitations=["Daily labels mapped to UTC end of day; session close unverified","Corporate actions and futures roll methodology unverified","Provider terms and redistribution rights unverified"])
+            if symbol=="SPY":
+                report=research(bars,{"buy_and_hold":{},"momentum":{"lookback":[10,20,40]},"sma_cross":{"fast":[10,20],"slow":[50,100]}},train_size=500,test_size=250,simulations=100,periods_per_year=252)
+                row["research_complete"]=all(r["complete"] for r in report["reports"])
+                row["oos_folds"]=sum(len(r["folds"]) for r in report["reports"])
+                row["research_scope"]="exploratory price-only; corporate actions and session timestamps unverified"
+                Path("spy_research_summary.json").write_text(json.dumps({"complete":row["research_complete"],"folds":row["oos_folds"],"strategies":[{"strategy":r["strategy"],"metrics":[f["metrics"] for f in r["folds"]]} for r in report["reports"]]},allow_nan=False,indent=2))
+                if not row["research_complete"]: raise ValueError("Incomplete SPY research")
             path.unlink()
         except Exception as exc:
             row["error"]=str(exc)
