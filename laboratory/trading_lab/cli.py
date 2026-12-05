@@ -1,0 +1,38 @@
+"""Run research from local data and JSON configuration; never place orders."""
+import argparse
+import json
+from pathlib import Path
+from trading_lab.data import load_ohlcv
+from trading_lab.pipeline import research
+from trading_lab.advanced_research import advanced_research
+from trading_lab.reporting import render_html, export_csv
+
+def run_config(config, output):
+    bars, quality = load_ohlcv(config["data_path"], **config["data"])
+    output = Path(output)
+    mode = config.get("mode", "baseline")
+    if mode == "baseline":
+        report = research(bars, config["experiments"], **config["research"])
+        report["data_quality"] = quality
+        artifacts = {"report.json": json.dumps(report, indent=2, allow_nan=False),
+                     "report.html": render_html(report), "equity.csv": export_csv(report)}
+    elif mode == "advanced":
+        report = advanced_research(bars, **config["research"])
+        report["data_quality"] = quality
+        artifacts = {"report.json": json.dumps(report, indent=2, allow_nan=False)}
+    else:
+        raise ValueError("Unknown research mode")
+    output.mkdir(parents=True, exist_ok=False)
+    for name, content in artifacts.items():
+        (output / name).write_text(content, encoding="utf-8")
+    return report
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    run_config(json.loads(args.config.read_text(encoding="utf-8")), args.output)
+
+if __name__ == "__main__":
+    main()
