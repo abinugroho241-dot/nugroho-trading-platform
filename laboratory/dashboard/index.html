@@ -12,12 +12,13 @@
 <footer>All processing happens in this browser tab. Files are not uploaded. Validate data provenance, fees, slippage and bias before relying on research results.</footer>
 </main>
 <script>
-const $=id=>document.getElementById(id),fmt=(v,d=2)=>Number.isFinite(Number(v))?Number(v).toFixed(d):"—";
-function render(r){const reports=r.reports||[];const folds=reports.flatMap(s=>(s.folds||[]).map((f,i)=>({strategy:s.strategy,fold:i+1,metrics:f.metrics||{},equity:f.equity||[]})));
-$("overview").innerHTML=[["Engine",r.engine||"baseline"],["Strategies",reports.length],["OOS folds",folds.length],["Scope",r.scope||"—"]].map(([k,v])=>'<div class="metric"><span class="muted">'+k+'</span><b>'+String(v)+'</b></div>').join("");
-$("folds").innerHTML=folds.map(f=>'<tr><td>'+f.strategy+'</td><td>'+f.fold+'</td><td>'+fmt(f.metrics.net_profit)+'</td><td>'+fmt((f.metrics.max_drawdown??0)*100)+'%</td><td>'+fmt(f.metrics.sharpe)+'</td><td>'+fmt(f.metrics.closed_trades,0)+'</td></tr>').join("")||'<tr><td colspan="6">No fold details in this report.</td></tr>';
-$("limits").innerHTML=(r.limitations||[]).map(x=>'<li>'+String(x).replace(/[<>]/g,"")+'</li>').join("")||"<li>No limitations supplied.</li>";
-const sets=folds.filter(f=>f.equity.length);$("curves").innerHTML=sets.length?sets.map(f=>'<p><b>'+f.strategy+' · fold '+f.fold+'</b> — '+f.equity.length+' equity observations</p>').join(""):"No equity series in loaded report.";
+const $=id=>document.getElementById(id),fmt=(v,d=2)=>typeof v==="number"&&Number.isFinite(v)?v.toFixed(d):"—";
+function node(tag,value,cls){const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)e.textContent=String(value);return e;}
+function render(r){if(!r||!Array.isArray(r.reports))throw new Error("Expected report array");const reports=r.reports;const folds=reports.flatMap(s=>(s.folds||[]).map((f,i)=>({strategy:s.strategy,fold:i+1,metrics:f.metrics||{},equity:f.equity||[]})));
+$("overview").replaceChildren(...[["Engine",r.engine||"baseline"],["Strategies",reports.length],["OOS folds",folds.length],["Scope",r.scope||"—"]].map(([k,v])=>{const e=node("div",undefined,"metric");e.append(node("span",k,"muted"),node("b",v));return e;}));
+$("folds").replaceChildren(...folds.map(f=>{const tr=node("tr");const m=f.metrics;for(const v of [f.strategy,f.fold,fmt(m.net_profit),m.max_drawdown==null?"—":fmt(m.max_drawdown*100)+"%",fmt(m.sharpe),fmt(m.closed_trades,0)])tr.append(node("td",v));return tr;}));
+$("limits").replaceChildren(...(Array.isArray(r.limitations)?r.limitations:["No limitations supplied."]).map(x=>node("li",x)));
+const sets=folds.filter(f=>f.equity.length);$("curves").replaceChildren(...sets.map(f=>node("p",f.strategy+" · fold "+f.fold+" — "+f.equity.length+" equity observations")));if(!sets.length)$("curves").textContent="No equity series in loaded report.";
 $("status").textContent="Loaded report successfully."; }
 $("file").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{render(JSON.parse(await f.text()));}catch(err){$("status").textContent="Invalid report JSON: "+err.message;}});
 $("demo").addEventListener("click",()=>render({engine:"demo",scope:"local layout sample",reports:[{strategy:"example",folds:[{metrics:{net_profit:120,max_drawdown:.08,sharpe:1.1,closed_trades:12},equity:[]}]}],limitations:["Sample layout only; not market data."]}));
