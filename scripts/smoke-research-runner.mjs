@@ -6,7 +6,7 @@ for (let i = 0; i < 60; i++) {
 }
 const response = await fetch("http://127.0.0.1:3000/api/research/run", {
   method: "POST",
-  headers: { "content-type": "application/json" },
+  headers: { "content-type": "application/json", "x-lab-token": "ci-smoke-secret" },
   body: JSON.stringify({
     csv: bars.join("\n"), strategies: ["buy_and_hold", "momentum"],
     trainSize: 30, testSize: 10, simulations: 20, capital: 10000,
