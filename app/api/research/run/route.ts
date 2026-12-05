@@ -48,7 +48,7 @@ export async function POST(request: Request) {
   if (expectedBytes.length !== suppliedBytes.length || !timingSafeEqual(expectedBytes, suppliedBytes))
     return Response.json({ error: "Runner access token is invalid." }, { status: 401 });
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin)
+  if (origin && origin !== new URL(request.url).origin && origin !== process.env.LAB_ALLOWED_ORIGIN)
     return Response.json({ error: "Cross-origin request rejected." }, { status: 403 });
   let body: RunRequest;
   try { body = await request.json(); }
