@@ -31,6 +31,19 @@ def main():
             dates=pd.to_datetime(frame.Date,errors="raise")
             out["alternative"]={"url":url,"sha256":hashlib.sha256(raw).hexdigest(),"rows":len(frame),"first":str(dates.min()),"last":str(dates.max()),"missing_ohlc":int(frame[["Open","High","Low","Settle"]].isna().any(axis=1).sum()),"rights_verified":False,"roll_verified":False}
         except Exception as exc: out["alternative_error"]=str(exc)
+        # Independent public CSV probe; no credentials, no access-control bypass.
+        url2="https://stooq.com/q/d/l/?s="+("es.f" if code=="ES1" else "cl.f")+"&d1=20040101&d2=20241231&i=d"
+        try:
+            with urlopen(Request(url2,headers={"User-Agent":"TradingResearchLab/1.0"}),timeout=20) as response:
+                raw2=response.read(8_000_001)
+            if len(raw2)>8_000_000: raise ValueError("Oversize response")
+            import io
+            f=pd.read_csv(io.BytesIO(raw2))
+            cols=["Open","High","Low","Close"]
+            if not {"Date",*cols}.issubset(f.columns): raise ValueError("OHLC schema unavailable")
+            dates=pd.to_datetime(f.Date,errors="raise")
+            out["stooq"]={"url":url2,"sha256":hashlib.sha256(raw2).hexdigest(),"rows":len(f),"first":str(dates.min()),"last":str(dates.max()),"duplicates":int(dates.duplicated().sum()),"missing":int(f[cols].isna().any(axis=1).sum()),"nonpositive":int((f[cols]<=0).any(axis=1).sum()),"rights_verified":False,"roll_verified":False}
+        except Exception as exc: out["stooq_error"]=str(exc)
         results.append(out)
     Path("futures_calendar_probe.json").write_text(json.dumps(results,indent=2))
     print(json.dumps(results))
