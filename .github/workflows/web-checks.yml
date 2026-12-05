@@ -34,4 +34,7 @@ jobs:
             sleep 2
           done
           node scripts/smoke-research-runner.mjs
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node scripts/browser-research.mjs
           kill $(cat /tmp/ntp-next.pid)
