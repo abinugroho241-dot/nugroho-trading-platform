@@ -1,0 +1,30 @@
+name: Laboratory Extended Market Acceptance
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'laboratory/scripts/extended_market_research.py'
+      - '.github/workflows/laboratory-extended-market.yml'
+  workflow_dispatch:
+jobs:
+  extended-market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "pandas>=2,<3"
+      - name: Extended verified research
+        working-directory: laboratory
+        env:
+          PYTHONPATH: .
+        run: python scripts/extended_market_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extended-market-research
+          path: laboratory/extended_market_audit/
+          retention-days: 7

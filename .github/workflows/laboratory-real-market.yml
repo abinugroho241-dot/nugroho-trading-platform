@@ -1,0 +1,33 @@
+name: Laboratory Real Market Acceptance
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'laboratory/scripts/real_market_research.py'
+      - '.github/workflows/laboratory-real-market.yml'
+  workflow_dispatch:
+jobs:
+  real-market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "pandas>=2,<3"
+      - name: Verify public archives and run research
+        working-directory: laboratory
+        env:
+          PYTHONPATH: .
+        run: python scripts/real_market_research.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: real-market-research
+          path: |
+            laboratory/real_market_audit/audit_report.json
+            laboratory/real_market_audit/baseline/
+            laboratory/real_market_audit/advanced/
+          retention-days: 7

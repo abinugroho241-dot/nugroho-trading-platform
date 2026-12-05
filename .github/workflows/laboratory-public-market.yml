@@ -1,0 +1,25 @@
+name: Public Market Coverage Audit
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths: ['laboratory/scripts/public_market_audit.py','.github/workflows/laboratory-public-market.yml']
+  workflow_dispatch:
+jobs:
+  public-market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e ./laboratory
+      - run: python laboratory/scripts/public_market_audit.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-market-audit
+          path: public_market_audit/
+          retention-days: 7
