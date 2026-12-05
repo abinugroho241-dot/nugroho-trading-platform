@@ -22,7 +22,7 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
             if oos is not None:
                 equity = pd.Series([capital, *oos["equity"].tolist()])
                 fold_returns.append(equity.pct_change().dropna().tolist())
-                row["metrics"] = {k:v for k,v in oos.items() if k not in ("equity","closed_trade_pnl")}
+                row["metrics"] = {k:v for k,v in oos.items() if k not in ("equity","closed_trade_pnl")}\n                row["metrics"]["closed_trades"] = len(oos["closed_trade_pnl"])
                 row["equity"] = [{"timestamp":str(t),"value":float(v)} for t,v in oos["equity"].items()]
             else:
                 row["metrics"] = None
