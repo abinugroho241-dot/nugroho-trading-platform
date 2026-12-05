@@ -5,6 +5,7 @@ from pathlib import Path
 from trading_lab.data import load_ohlcv
 from trading_lab.pipeline import research
 from trading_lab.advanced_research import advanced_research
+from trading_lab.advanced_reporting import normalize_advanced
 from trading_lab.reporting import render_html, export_csv
 
 def run_config(config, output):
@@ -19,7 +20,11 @@ def run_config(config, output):
     elif mode == "advanced":
         report = advanced_research(bars, **config["research"])
         report["data_quality"] = quality
-        artifacts = {"report.json": json.dumps(report, indent=2, allow_nan=False)}
+        normalized = normalize_advanced(report, capital=(config["research"].get("execution_kwargs") or {}).get("capital",10000.))
+        normalized["data_quality"] = quality
+        artifacts = {"report.json": json.dumps(report, indent=2, allow_nan=False),
+                     "report.html": render_html(normalized), "equity.csv": export_csv(normalized),
+                     "summary.json": json.dumps(normalized, indent=2, allow_nan=False)}
     else:
         raise ValueError("Unknown research mode")
     output.mkdir(parents=True, exist_ok=False)
