@@ -18,7 +18,7 @@ def main():
             row.update(source=url,sha256=hashlib.sha256(raw).hexdigest())
             chart=json.loads(raw)["chart"]["result"][0]
             frame=pd.DataFrame(chart["indicators"]["quote"][0])
-            frame["timestamp"]=pd.to_datetime(chart["timestamp"],unit="s",utc=True).dt.normalize()+pd.Timedelta(hours=23,minutes=59,seconds=59)
+            frame["timestamp"]=pd.to_datetime(chart["timestamp"],unit="s",utc=True).normalize()+pd.Timedelta(hours=23,minutes=59,seconds=59)
             path=Path("probe_"+symbol.replace("=","_")+".csv")
             frame.to_csv(path,index=False)
             bars,quality=load_ohlcv(path,as_of="2024-12-31T23:59:59Z",symbol=symbol,market=market,source=url,timeframe="1d")
