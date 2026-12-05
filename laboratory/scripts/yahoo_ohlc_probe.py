@@ -1,0 +1,33 @@
+"""Experimental Yahoo chart endpoint; access and data rights not certified."""
+import json, hashlib
+from urllib.request import Request, urlopen
+from urllib.parse import quote
+from pathlib import Path
+import pandas as pd
+from trading_lab.data import load_ohlcv
+
+def main():
+    results=[]
+    for symbol,market in [("SPY","equity"),("ES=F","futures"),("CL=F","futures")]:
+        row={"symbol":symbol,"market":market,"certified":False}
+        try:
+            url="https://query1.finance.yahoo.com/v8/finance/chart/"+quote(symbol,safe="")+"?period1=1072915200&period2=1735689600&interval=1d"
+            with urlopen(Request(url,headers={"User-Agent":"Mozilla/5.0"}),timeout=30) as response:
+                raw=response.read(8_000_001)
+            if len(raw)>8_000_000: raise ValueError("Oversize response")
+            row.update(source=url,sha256=hashlib.sha256(raw).hexdigest())
+            chart=json.loads(raw)["chart"]["result"][0]
+            frame=pd.DataFrame(chart["indicators"]["quote"][0])
+            frame["timestamp"]=pd.to_datetime(chart["timestamp"],unit="s",utc=True).dt.normalize()+pd.Timedelta(hours=23,minutes=59,seconds=59)
+            path=Path("probe_"+symbol.replace("=","_")+".csv")
+            frame.to_csv(path,index=False)
+            bars,quality=load_ohlcv(path,as_of="2024-12-31T23:59:59Z",symbol=symbol,market=market,source=url,timeframe="1d")
+            row.update(rows=len(bars),quality=quality,limitations=["Daily labels mapped to UTC end of day; session close unverified","Corporate actions and futures roll methodology unverified","Provider terms and redistribution rights unverified"])
+            path.unlink()
+        except Exception as exc:
+            row["error"]=str(exc)
+        results.append(row)
+    Path("yahoo_probe.json").write_text(json.dumps(results,indent=2,default=str))
+    print(json.dumps(results,default=str))
+    if any("error" in r for r in results): raise SystemExit(1)
+if __name__=="__main__": main()
