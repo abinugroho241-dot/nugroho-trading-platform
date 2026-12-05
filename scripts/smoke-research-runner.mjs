@@ -4,6 +4,8 @@ for (let i = 0; i < 60; i++) {
   const close = 100 + i + Math.sin(i / 3) * 2;
   bars.push(`${date},${close - 0.5},${close + 1},${close - 1},${close}`);
 }
+const denied = await fetch("http://127.0.0.1:3000/api/research/run", { method: "POST", headers: { "content-type": "application/json", "x-lab-token": "wrong-token" }, body: "{}" });
+if (denied.status !== 401) throw new Error(`Expected unauthorized request to be rejected, received ${denied.status}.`);
 const response = await fetch("http://127.0.0.1:3000/api/research/run", {
   method: "POST",
   headers: { "content-type": "application/json", "x-lab-token": "ci-smoke-secret" },
