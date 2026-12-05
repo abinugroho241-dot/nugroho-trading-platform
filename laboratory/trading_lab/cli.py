@@ -17,6 +17,20 @@ def run_config(config, output):
         report["data_quality"] = quality
         artifacts = {"report.json": json.dumps(report, indent=2, allow_nan=False),
                      "report.html": render_html(report), "equity.csv": export_csv(report)}
+    elif mode in ("comparison", "advanced_batch"):
+        opts = config["research"]
+        execution = {k:opts[k] for k in ("capital","fee_bps","slippage_bps")}
+        execution.update(config.get("execution", {}))
+        reports = []
+        if mode == "comparison":
+            baseline = research(bars, config["experiments"], **opts)
+            reports.extend({**r, "strategy":r["strategy"]+" / baseline"} for r in baseline["reports"])
+        for strategy, grid in config["experiments"].items():
+            result = advanced_research(bars, strategy, grid, train_size=opts["train_size"], test_size=opts["test_size"], execution_kwargs=execution)
+            normalized = normalize_advanced(result, capital=opts["capital"], simulations=opts["simulations"])
+            reports.extend({**r, "strategy":r["strategy"]+" / advanced"} for r in normalized["reports"])
+        report = {"engine":mode,"scope":"independent_oos","reports":reports,"data_quality":quality,"assumptions":{**opts, "execution":execution},"limitations":["Different execution and sizing models; independent folds reset capital."]}
+        artifacts = {"report.json":json.dumps(report, indent=2, allow_nan=False), "report.html":render_html(report), "equity.csv":export_csv(report)}
     elif mode == "advanced":
         report = advanced_research(bars, **config["research"])
         report["data_quality"] = quality
