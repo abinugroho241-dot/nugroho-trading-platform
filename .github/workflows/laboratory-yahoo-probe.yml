@@ -21,4 +21,6 @@ jobs:
         if: always()
         with:
           name: equity-futures-probe
-          path: yahoo_probe.json
+          path: |
+            yahoo_probe.json
+            spy_research_summary.json
