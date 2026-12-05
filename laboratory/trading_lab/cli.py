@@ -29,7 +29,7 @@ def run_config(config, output):
             result = advanced_research(bars, strategy, grid, train_size=opts["train_size"], test_size=opts["test_size"], execution_kwargs=execution)
             normalized = normalize_advanced(result, capital=opts["capital"], simulations=opts["simulations"])
             reports.extend({**r, "strategy":r["strategy"]+" / advanced"} for r in normalized["reports"])
-        report = {"engine":mode,"scope":"independent_oos","reports":reports,"data_quality":quality,"assumptions":{**opts, "execution":execution},"limitations":["Different execution and sizing models; independent folds reset capital."]}
+        report = {"engine":mode,"scope":"independent_oos","reports":reports,"data_quality":quality,"assumptions":{**opts, "capital_per_fold":opts["capital"], "execution":execution},"limitations":["Different execution and sizing models; independent folds reset capital."]}
         artifacts = {"report.json":json.dumps(report, indent=2, allow_nan=False), "report.html":render_html(report), "equity.csv":export_csv(report)}
     elif mode == "advanced":
         report = advanced_research(bars, **config["research"])
