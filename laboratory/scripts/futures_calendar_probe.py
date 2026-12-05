@@ -17,6 +17,10 @@ def main():
             schedule=mcal.get_calendar(name).schedule("2004-01-01","2024-12-31")
             sessions=set(schedule.index.strftime("%Y-%m-%d"))
             missing=[x[:10] for x in row["missing_ohlc_dates"]]
+            observed=set(row.get("observed_dates",[]))
+            if observed:
+                bounded={d for d in sessions if min(observed)<=d<=max(observed)}
+                out.update(absent_session_labels=sorted(bounded-observed),unexpected_session_labels=sorted(observed-sessions),duplicate_labels=len(row["observed_dates"])-len(observed))
             out.update(expected_sessions=len(sessions),missing_on_session=[x for x in missing if x in sessions],missing_off_session=[x for x in missing if x not in sessions],calendar_limitation="Third-party calendar rules; not independently certified historical exchange notices")
         except Exception as exc: out["calendar_error"]=str(exc)
         code="ES1" if row["symbol"]=="ES=F" else "CL1"
