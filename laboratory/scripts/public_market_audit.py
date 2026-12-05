@@ -19,8 +19,12 @@ def main():
             folder=root/symbol.replace("^","")
             folder.mkdir(exist_ok=True)
             (folder/"source.csv").write_bytes(raw)
+            entry.update(source_url=url,raw_sha256=hashlib.sha256(raw).hexdigest(),raw_bytes=len(raw))
             frame=pd.read_csv(io.BytesIO(raw))
-            frame.columns=frame.columns.str.lower()
+            frame.columns=frame.columns.str.strip().str.lower()
+            required={"date","open","high","low","close"}
+            if not required.issubset(frame.columns):
+                raise ValueError("Provider response is not OHLC CSV; missing columns: "+", ".join(sorted(required-set(frame.columns))))
             # Date-only provider labels are not verified close timestamps.
             # Assign end-of-day UTC for daily research, explicitly approximate.
             frame["timestamp"]=pd.to_datetime(frame.pop("date")).dt.strftime("%Y-%m-%dT23:59:59Z")
