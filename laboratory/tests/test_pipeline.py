@@ -14,7 +14,9 @@ class PipelineTests(unittest.TestCase):
         for report in r["reports"]:
             self.assertTrue(report["complete"])
             self.assertEqual(len(report["folds"]),4)
-            self.assertEqual(len(report["bootstrap_by_fold"]),4)\n            self.assertTrue(all(x["horizon"]==5 for x in report["bootstrap_by_fold"]))\n            self.assertEqual(report["bootstrap_scope"],"independent_fold_simulations_not_concatenated")
+            self.assertEqual(len(report["bootstrap_by_fold"]),4)
+            self.assertTrue(all(x["horizon"]==5 for x in report["bootstrap_by_fold"]))
+            self.assertEqual(report["bootstrap_scope"],"independent_fold_simulations_not_concatenated")
         json.dumps(r,allow_nan=False)
     def test_invalid_grid(self):
         r=research(self.bars,{"momentum":{"lookback":[0]}},train_size=10,test_size=5)
