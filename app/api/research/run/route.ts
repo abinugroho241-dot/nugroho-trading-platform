@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     else grids[strategy] = {};
   }
   const config = {
-    data_path: "input.csv",
+    data_path: path.join(work, "input.csv"),
     data: { as_of: body.asOf, symbol: (body.symbol || "CUSTOM").slice(0, 24), market: (body.market || "custom").slice(0, 32), source: "user_uploaded_csv", timeframe: body.timeframe || "1d" },
     experiments: grids,
     research: { train_size: trainSize, test_size: testSize, simulations, capital, fee_bps: feeBps, slippage_bps: slippageBps },
