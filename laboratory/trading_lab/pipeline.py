@@ -27,12 +27,13 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
             else:
                 row["metrics"] = None
             folds.append(row)
-        complete = all(f["metrics"] is not None for f in folds)
+        complete = bool(folds) and all(f["metrics"] is not None for f in folds)
         reports.append({"strategy":name,"folds":folds,"complete":complete,
                         "unused_tail_bars":result["unused_tail_bars"],
-                        "tail_risk":historical_tail_risk(returns) if returns and complete else None,
-                        "bootstrap":bootstrap_returns(returns, simulations=simulations, seed=seed,
-                                                      capital=capital) if returns and complete else None})
+                        "tail_risk_by_fold":[historical_tail_risk(rr) for rr in fold_returns] if complete else [],
+                        "bootstrap_by_fold":[bootstrap_returns(rr, simulations=simulations, seed=seed+i,
+                            capital=capital, horizon=len(rr)) for i,rr in enumerate(fold_returns)] if complete else [],
+                        "bootstrap_scope":"independent_fold_simulations_not_concatenated"})
     return {"scope":"research_only_independent_flat_start_oos",
             "engine":"baseline_long_flat","reports":reports,
             "assumptions":{"capital_per_fold":capital,"fee_bps":fee_bps,
