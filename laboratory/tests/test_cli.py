@@ -20,6 +20,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual({p.name for p in (root/"baseline").iterdir()},{"report.json","report.html","equity.csv"})
             report=json.loads((root/"baseline"/"report.json").read_text())
             self.assertEqual(report["data_quality"]["rows"],20)
+            self.assertEqual(len(report["reports"][0]["bootstrap_by_fold"]),2)
             with self.assertRaises(FileExistsError):
                 run_config(cfg,root/"baseline")
             cfg.update(mode="advanced",research={"strategy":"buy_and_hold","grid":{},"train_size":10,"test_size":5})
@@ -29,4 +30,5 @@ class CliTests(unittest.TestCase):
                              {"report.json","summary.json","report.html","equity.csv"})
             summary=json.loads((root/"advanced"/"summary.json").read_text())
             self.assertEqual(summary["engine"],"advanced")
-            self.assertEqual(len(summary["reports"][0]["bootstrap_by_fold"]),2)\n            self.assertTrue(all(x["horizon"]==5 for x in summary["reports"][0]["bootstrap_by_fold"]))
+            self.assertEqual(len(summary["reports"][0]["bootstrap_by_fold"]),2)
+            self.assertTrue(all(x["horizon"]==5 for x in summary["reports"][0]["bootstrap_by_fold"]))
