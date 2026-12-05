@@ -1,4 +1,4 @@
-name: XAUUSD HTF Sweep V1.7
+name: XAUUSD HTF Sweep V1.8
 on:
   workflow_dispatch:
   push:
@@ -7,9 +7,9 @@ on:
 permissions:
   contents: read
 jobs:
-  baseline:
+  validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -29,9 +29,9 @@ jobs:
           fetch 2010-2014 627b3b5adef8d8aa70d876c046b7bcc03ea60841
           fetch 2015-2019 654002e81dc1ada541d1f20d4964d831d08843ee
           fetch 2020-2025 b2cfdc571ffac9eff9f2132ea6946da559d29af2
-      - name: Run fixed sweep
-        run: python research/xauusd/htf_sweep_retest_v17.py
+      - name: Run preregistered validation
+        run: python research/xauusd/htf_sweep_retest_v18.py
       - uses: actions/upload-artifact@v4
         with:
-          name: xauusd-htf-sweep-v17
+          name: xauusd-htf-sweep-v18
           path: /tmp/htf-sweep/
