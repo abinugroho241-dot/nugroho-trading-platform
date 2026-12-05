@@ -24,4 +24,13 @@ try {
  await page.getByRole("button",{name:"Buka laporan"}).first().click();
  await page.getByRole("heading",{name:"Strategy comparison"}).waitFor();
  console.log("Browser comparison and persistent history passed");
+ const {pathToFileURL}=await import("node:url");
+ const {resolve}=await import("node:path");
+ await page.goto(pathToFileURL(resolve("laboratory/dashboard/index.html")).href);
+ const payload='<img src=x onerror="window.__injected=1">';
+ await page.locator('input[type=file]').setInputFiles({name:"hostile.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({engine:payload,scope:payload,reports:[{strategy:payload,folds:[{metrics:{net_profit:null,max_drawdown:null},equity:[1]}]}],limitations:[payload]}))});
+ await page.getByText("Loaded report successfully.").waitFor();
+ if(await page.locator("img").count() || await page.evaluate(()=>window.__injected))throw new Error("Offline viewer HTML injection");
+ if(await page.locator("#folds td").nth(2).textContent()!=="—")throw new Error("Missing metric rendered as zero");
+ console.log("Offline viewer injection and missing metric regression passed");
 } finally {await browser.close();}
