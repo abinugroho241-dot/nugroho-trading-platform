@@ -25,3 +25,8 @@ class CliTests(unittest.TestCase):
             cfg.update(mode="advanced",research={"strategy":"buy_and_hold","grid":{},"train_size":10,"test_size":5})
             run_config(cfg,root/"advanced")
             self.assertEqual(len(json.loads((root/"advanced"/"report.json").read_text())["folds"]),2)
+            self.assertEqual({p.name for p in (root/"advanced").iterdir()},
+                             {"report.json","summary.json","report.html","equity.csv"})
+            summary=json.loads((root/"advanced"/"summary.json").read_text())
+            self.assertEqual(summary["engine"],"advanced")
+            self.assertIsNotNone(summary["reports"][0]["bootstrap"])
