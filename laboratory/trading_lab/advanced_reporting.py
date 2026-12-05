@@ -4,16 +4,16 @@ from trading_lab.monte_carlo import bootstrap_returns
 from trading_lab.risk import historical_tail_risk
 
 def normalize_advanced(result, *, capital=10000., simulations=1000, seed=42):
-    folds, returns = [], []
+    folds, fold_returns = [], []
     for f in result["folds"]:
         equity = pd.Series([capital, *[p["value"] for p in f["equity"]]])
-        returns.extend(equity.pct_change().dropna().tolist())
+        fold_returns.append(equity.pct_change().dropna().tolist())
         folds.append({**f, "selected":f["params"],
                       "metrics":{"net_profit":f["oos_profit"],
                                  "max_drawdown":float((1-equity/equity.cummax()).max()),
                                  "closed_trades":len(f["trades"]),
                                  "open_side":f["open_side"]}})
-    valid = bool(returns) and all(x >= -1 and x < float("inf") for x in returns) and all(p["value"]>0 for f in folds for p in f["equity"])
+    valid = bool(fold_returns) and all(x >= -1 and x < float("inf") for rr in fold_returns for x in rr) and all(p["value"]>0 for f in folds for p in f["equity"])
     return {"scope":result["scope"],"engine":"advanced",
             "assumptions":{"capital_per_fold":capital,"direction":result["direction"]},
             "limitations":result["limitations"]+["Independent folds reset capital",
