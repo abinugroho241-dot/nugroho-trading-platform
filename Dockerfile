@@ -7,7 +7,7 @@ RUN npm run build
 
 FROM node:22-bookworm-slim AS runtime
 ENV NODE_ENV=production
-ENV LAB_ENABLE_RUNNER=true
+ENV LAB_ENABLE_RUNNER=false
 ENV LAB_PYTHON_BIN=python3
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv python3-pip && rm -rf /var/lib/apt/lists/*
