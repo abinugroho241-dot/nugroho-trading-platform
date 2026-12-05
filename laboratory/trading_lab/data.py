@@ -8,6 +8,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 import json
+import math
 import pandas as pd
 
 REQUIRED = ('timestamp', 'open', 'high', 'low', 'close')
@@ -80,6 +81,10 @@ def load_ohlcv(path: str | Path, *, as_of: datetime | str, symbol: str, market: 
         df['volume'] = pd.NA
     else:
         df['volume'] = pd.to_numeric(df['volume'], errors='coerce')
+    if not df[list(REQUIRED[1:])].apply(lambda col: col.map(math.isfinite)).all().all():
+        raise DataQualityError('Nonfinite OHLC prices')
+    if not df.volume.dropna().map(math.isfinite).all():
+        raise DataQualityError('Nonfinite volume')
     if (df[list(REQUIRED[1:])] <= 0).any().any():
         raise DataQualityError('Nonpositive OHLC prices')
     bad = ((df.high < df.low) | (df.high < df[['open','close']].max(axis=1)) |
