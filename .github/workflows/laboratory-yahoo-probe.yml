@@ -2,7 +2,7 @@ name: Equity and Futures OHLC Probe
 on:
   push:
     branches: [feature/universal-trading-lab-v0-2]
-    paths: ['laboratory/scripts/yahoo_ohlc_probe.py','.github/workflows/laboratory-yahoo-probe.yml']
+    paths: ['laboratory/scripts/yahoo_ohlc_probe.py','laboratory/scripts/futures_calendar_probe.py','.github/workflows/laboratory-yahoo-probe.yml']
   workflow_dispatch:
 jobs:
   probe:
