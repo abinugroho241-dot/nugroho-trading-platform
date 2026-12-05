@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type RunRequest = {
-  csv?: string; strategies?: string[];
+  csv?: string; strategies?: string[]; mode?: string; optimize?: boolean;
   trainSize?: number; testSize?: number; simulations?: number;
   capital?: number; feeBps?: number; slippageBps?: number;
   asOf?: string; symbol?: string; market?: string; timeframe?: string;
@@ -71,10 +71,12 @@ export async function POST(request: Request) {
     return Response.json({ error: "One or more research parameters are outside supported limits." }, { status: 400 });
   if (!body.asOf || !Number.isFinite(Date.parse(body.asOf)))
     return Response.json({ error: "Provide a valid as-of date for uploaded market data." }, { status: 400 });
+  const mode = body.mode ?? "baseline";
+  if (!["baseline","advanced_batch","comparison"].includes(mode)) return Response.json({error:"Invalid mode"},{status:400});
   const grids: Record<string, Record<string, number[]>> = {};
   for (const strategy of strategies) {
-    if (strategy === "momentum") grids[strategy] = { lookback: [momentumLookback] };
-    else if (strategy === "sma_cross") grids[strategy] = { fast: [smaFast], slow: [smaSlow] };
+    if (strategy === "momentum") grids[strategy] = { lookback: body.optimize ? [...new Set([Math.max(1,Math.floor(momentumLookback/2)),momentumLookback,Math.min(500,momentumLookback*2)])] : [momentumLookback] };
+    else if (strategy === "sma_cross") grids[strategy] = { fast: body.optimize ? [...new Set([Math.max(1,Math.floor(smaFast/2)),smaFast])] : [smaFast], slow: body.optimize ? [...new Set([smaSlow,Math.min(500,smaSlow*2)])] : [smaSlow] };
     else grids[strategy] = {};
   }
   const root = path.resolve(process.cwd(), "laboratory");
@@ -85,6 +87,7 @@ export async function POST(request: Request) {
       data: { as_of: body.asOf, symbol: (body.symbol || "CUSTOM").slice(0, 24),
         market: (body.market || "custom").slice(0, 32), source: "user_uploaded_csv",
         timeframe: body.timeframe || "1d" },
+      mode,
       experiments: grids,
       research: { train_size: trainSize, test_size: testSize, simulations,
         capital, fee_bps: feeBps, slippage_bps: slippageBps },
