@@ -19,6 +19,9 @@ def main():
             chart=json.loads(raw)["chart"]["result"][0]
             frame=pd.DataFrame(chart["indicators"]["quote"][0])
             frame["timestamp"]=pd.to_datetime(chart["timestamp"],unit="s",utc=True).normalize()+pd.Timedelta(hours=23,minutes=59,seconds=59)
+            missing=frame[["open","high","low","close"]].isna().any(axis=1)
+            row.update(raw_rows=len(frame),missing_ohlc_rows=int(missing.sum()),missing_ohlc_dates=[str(t) for t in frame.loc[missing,"timestamp"]],nonpositive_ohlc_rows=int((frame[["open","high","low","close"]]<=0).any(axis=1).sum()))
+            # Do not silently drop missing sessions or invent prices.
             path=Path("probe_"+symbol.replace("=","_")+".csv")
             frame.to_csv(path,index=False)
             bars,quality=load_ohlcv(path,as_of="2024-12-31T23:59:59Z",symbol=symbol,market=market,source=url,timeframe="1d")
