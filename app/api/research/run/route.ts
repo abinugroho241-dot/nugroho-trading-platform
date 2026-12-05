@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type RunRequest = {
-  csv?: string; strategies?: string[]; mode?: string; optimize?: boolean;
+  csv?: string; strategies?: string[]; mode?: string; optimize?: boolean; riskPercent?: number; stopPercent?: number; takePercent?: number; exposurePercent?: number; customGrid?: Record<string, number[]>;
   trainSize?: number; testSize?: number; simulations?: number;
   capital?: number; feeBps?: number; slippageBps?: number;
   asOf?: string; symbol?: string; market?: string; timeframe?: string;
@@ -79,6 +79,21 @@ export async function POST(request: Request) {
     else if (strategy === "sma_cross") grids[strategy] = { fast: body.optimize ? [...new Set([Math.max(1,Math.floor(smaFast/2)),smaFast])] : [smaFast], slow: body.optimize ? [...new Set([smaSlow,Math.min(500,smaSlow*2)])] : [smaSlow] };
     else grids[strategy] = {};
   }
+  const risk = body.riskPercent ?? 1, stop = body.stopPercent ?? 2, take = body.takePercent ?? 4, exposure = body.exposurePercent ?? 100;
+  if (!finite(risk,0.01,10) || !finite(stop,0.01,99) || !finite(take,0.01,500) || !finite(exposure,0.01,100))
+    return Response.json({error:"Invalid advanced risk configuration"},{status:400});
+  if (body.customGrid !== undefined) {
+    const g = body.customGrid;
+    if (!g || typeof g !== "object" || Array.isArray(g) || Object.entries(g).some(([k,v])=>!["lookback","fast","slow"].includes(k)||!Array.isArray(v)||v.length<1||v.length>5||v.some(n=>!integer(n,k==="slow"?2:1,k==="fast"?250:500))))
+      return Response.json({error:"Invalid custom grid; use 1–5 integer values per parameter"},{status:400});
+    if (grids.momentum && g.lookback) grids.momentum.lookback=[...new Set(g.lookback)];
+    if (grids.sma_cross) {
+      if(g.fast) grids.sma_cross.fast=[...new Set(g.fast)];
+      if(g.slow) grids.sma_cross.slow=[...new Set(g.slow)];
+      if(Math.max(...grids.sma_cross.fast)>=Math.min(...grids.sma_cross.slow))
+        return Response.json({error:"Every SMA fast value must be below every slow value"},{status:400});
+    }
+  }
   const root = path.resolve(process.cwd(), "laboratory");
   const work = await mkdtemp(path.join(tmpdir(), "ntp-research-"));
   try {
@@ -88,6 +103,7 @@ export async function POST(request: Request) {
         market: (body.market || "custom").slice(0, 32), source: "user_uploaded_csv",
         timeframe: body.timeframe || "1d" },
       mode,
+      execution: {risk_fraction:risk/100,stop_fraction:stop/100,take_fraction:take/100,max_exposure:exposure/100},
       experiments: grids,
       research: { train_size: trainSize, test_size: testSize, simulations,
         capital, fee_bps: feeBps, slippage_bps: slippageBps },
