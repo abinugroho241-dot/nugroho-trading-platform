@@ -1,11 +1,34 @@
-"""Align only completed higher timeframe observations."""
+"""Align completed bars using bar-close timestamps in UTC.
+
+Both inputs must use the lab's ``bar_close_utc`` timestamp convention. This
+function cannot infer whether a provider's timestamp denotes bar open or close;
+raw provider timestamps must be normalized before alignment.
+"""
+import math
+from numbers import Real
 import pandas as pd
 
 def align_completed(lower, higher, columns, *, max_age_minutes):
-    if max_age_minutes<=0:
+    if (isinstance(max_age_minutes, bool) or not isinstance(max_age_minutes, Real)
+            or not math.isfinite(max_age_minutes) or max_age_minutes<=0):
         raise ValueError("Invalid maximum age")
+    if (not isinstance(columns, (list, tuple)) or not columns
+            or any(not isinstance(column, str) for column in columns)
+            or len(set(columns)) != len(columns)
+            or "timestamp" in columns or "confirmation_timestamp" in columns):
+        raise ValueError("Columns must be unique higher-timeframe fields")
+    for frame in (lower, higher):
+        if frame.columns.duplicated().any():
+            raise ValueError("Duplicate column names")
+    missing=set(columns)-set(higher.columns)
+    if missing:
+        raise ValueError(f"Missing higher-timeframe columns: {sorted(missing)}")
+    if "confirmation_timestamp" in lower.columns or set(columns)&set(lower.columns):
+        raise ValueError("Higher-timeframe fields conflict with lower data columns")
     def checked(frame):
         f=frame.copy()
+        if "timestamp" not in f.columns:
+            raise ValueError("Timestamp column required")
         if any(pd.Timestamp(t).tzinfo is None for t in f.timestamp):
             raise ValueError("Timezone required")
         f["timestamp"]=pd.to_datetime(f.timestamp,utc=True)
@@ -14,4 +37,4 @@ def align_completed(lower, higher, columns, *, max_age_minutes):
         return f
     l=checked(lower)[["timestamp"]]
     h=checked(higher)[["timestamp",*columns]].rename(columns={"timestamp":"confirmation_timestamp"})
-    return pd.merge_asof(l,h,left_on="timestamp",right_on="confirmation_timestamp",direction="backward",tolerance=pd.Timedelta(minutes=max_age_minutes))
+    return pd.merge_asof(l,h,left_on="timestamp",right_on="confirmation_timestamp",direction="backward",tolerance=pd.Timedelta(minutes=float(max_age_minutes)))
