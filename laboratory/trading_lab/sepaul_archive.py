@@ -26,26 +26,38 @@ LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
 ATTRIBUTION = "Mikael Bradford S. R. Sepaul, Sepaul Research Empirical Market Datasets (2026)"
 YEARS = range(2021, 2026)
 MAX_ARCHIVE_BYTES = 65 * 1024 * 1024
-MAX_M1_BYTES = 150 * 1024 * 1024
+MAX_MEMBER_BYTES = 150 * 1024 * 1024
 HEADER = ("time", "open", "high", "low", "close", "tick_volume", "spread", "real_volume")
+
+
+NATIVE_INTERVALS = {"m1": 1, "m5": 5, "m10": 10, "m15": 15, "m30": 30, "h1": 60}
+
+
+def verify_archive(blob: bytes) -> None:
+    if len(blob) > MAX_ARCHIVE_BYTES or hashlib.sha256(blob).hexdigest() != ARCHIVE_SHA256:
+        raise DataQualityError("Sepaul archive size or SHA-256 does not match the pinned source")
+
+
+def read_native_member(archive: ZipFile, interval: str) -> pd.DataFrame:
+    name = f"xauusd_{interval}.csv"
+    members = [entry for entry in archive.infolist() if entry.filename == name]
+    if len(members) != 1 or not 0 < members[0].file_size <= MAX_MEMBER_BYTES:
+        raise DataQualityError(f"Expected one size-bounded {name} member")
+    with archive.open(members[0]) as member:
+        raw = pd.read_csv(member, dtype={"time": "string"})
+    if tuple(raw.columns) != HEADER or raw.empty or raw.time.isna().any():
+        raise DataQualityError(f"Unexpected Sepaul schema, empty file or missing timestamp: {name}")
+    return raw
 
 
 def parse_m1_year(blob: bytes, year: int) -> pd.DataFrame:
     """Filter on UTC bar-open year, then timestamp each candle at completion."""
     if year not in YEARS:
         raise DataQualityError("NTP yearly archive supports 2021–2025")
-    if len(blob) > MAX_ARCHIVE_BYTES or hashlib.sha256(blob).hexdigest() != ARCHIVE_SHA256:
-        raise DataQualityError("Sepaul archive size or SHA-256 does not match the pinned source")
-
+    verify_archive(blob)
     with ZipFile(BytesIO(blob)) as archive:
-        members = [entry for entry in archive.infolist() if entry.filename == "xauusd_m1.csv"]
-        if len(members) != 1 or not 0 < members[0].file_size <= MAX_M1_BYTES:
-            raise DataQualityError("Expected one size-bounded XAU/USD M1 CSV")
-        with archive.open(members[0]) as member:
-            raw = pd.read_csv(member, dtype={"time": "string"})
+        raw = read_native_member(archive, "m1")
 
-    if tuple(raw.columns) != HEADER or raw.time.isna().any():
-        raise DataQualityError("Unexpected Sepaul M1 schema or missing timestamp")
     selected = raw.loc[raw.time.str.startswith(f"{year}-")]
     if selected.empty:
         raise DataQualityError("No XAU/USD M1 observations for the selected year")
