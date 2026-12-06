@@ -62,6 +62,10 @@ class ExecutionTests(unittest.TestCase):
         r=simulate(b,pd.Series([1,0,0,0]),capital=250,risk_fraction=.5,
                    stop_fraction=.02,take_fraction=.9,contract=contract)
         self.assertEqual(r["trades"][0]["lots"],.02)
+        contract["max_lot"]=.01
+        capped=simulate(b,pd.Series([1,0,0,0]),capital=250,risk_fraction=.5,
+                        stop_fraction=.02,take_fraction=.9,contract=contract)
+        self.assertEqual(capped["trades"][0]["lots"],.01)
     def test_midpoint_spread_moves_long_stop_trigger_and_fill(self):
         rows=[(100,100,100,100),(100,100,98.14,99)]
         r=self.run_case(rows,[1,1],spread_bps=20,stop_fraction=.02,take_fraction=.9)
