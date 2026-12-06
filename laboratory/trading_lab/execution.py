@@ -57,13 +57,26 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
         if not contract or "stop_out_level_percent" not in contract or not side or qty<=0 or margin_required<=0:
             return None
         threshold=margin_required*contract["stop_out_level_percent"]/100
-        return entry+(threshold-cash)/(side*qty)
+        # Equity is marked at the executable bid for longs and ask for shorts.
+        mark_factor=1-side*half_spread
+        return entry+(threshold-cash)/(side*qty*mark_factor)
     for i,b in enumerate(bars.itertuples(index=False)):
         target=int(targets.iloc[i-1]) if i else 0
         if side:
-            if side*(b.open-stop)<=0:
+            quote_factor=1-side*half_spread
+            stop_mid=stop/quote_factor
+            take_mid=take/quote_factor
+            trigger=stop_out_trigger()
+            stop_gap=side*(b.open-stop_mid)<=0
+            take_gap=side*(b.open-take_mid)>=0
+            stop_out_gap=trigger is not None and side*(b.open-trigger)<=0
+            stop_out_first=(stop_out_gap and
+                            (not stop_gap or (trigger>stop_mid if side==1 else trigger<stop_mid)))
+            if stop_out_first:
+                exit_trade(b.open,"stop_out_gap",ts.iloc[i])
+            elif stop_gap:
                 exit_trade(b.open,"stop_gap",ts.iloc[i])
-            elif side*(b.open-take)>=0:
+            elif take_gap:
                 exit_trade(b.open,"take_gap",ts.iloc[i])
             elif target!=side:
                 exit_trade(b.open,"signal",ts.iloc[i])
@@ -98,21 +111,24 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
             if trigger is not None and (side*(b.open-trigger)<=0):
                 exit_trade(b.open,"stop_out_gap",ts.iloc[i])
         if side:
-            stop_hit=b.low<=stop if side==1 else b.high>=stop
-            take_hit=b.high>=take if side==1 else b.low<=take
+            quote_factor=1-side*half_spread
+            stop_mid=stop/quote_factor
+            take_mid=take/quote_factor
+            stop_hit=b.low<=stop_mid if side==1 else b.high>=stop_mid
+            take_hit=b.high>=take_mid if side==1 else b.low<=take_mid
             trigger=stop_out_trigger()
             stop_out_hit=(trigger is not None and
                           (b.low<=trigger if side==1 else b.high>=trigger))
             stop_out_first=(stop_out_hit and
-                            (trigger>stop if side==1 else trigger<stop))
+                            (trigger>stop_mid if side==1 else trigger<stop_mid))
             if stop_out_first:
                 exit_trade(trigger,"stop_out",ts.iloc[i])
             elif stop_hit:
-                exit_trade(stop,"stop",ts.iloc[i])
+                exit_trade(stop_mid,"stop",ts.iloc[i])
             elif stop_out_hit:
                 exit_trade(trigger,"stop_out",ts.iloc[i])
             elif take_hit:
-                exit_trade(take,"take",ts.iloc[i])
+                exit_trade(take_mid,"take",ts.iloc[i])
         liquidation_close=b.close*(1-side*half_spread) if side else b.close
         equity.append(cash+side*qty*(liquidation_close-entry))
     curve=pd.Series(equity,index=ts,name="equity")

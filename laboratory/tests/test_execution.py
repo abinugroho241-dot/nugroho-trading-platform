@@ -46,6 +46,17 @@ class ExecutionTests(unittest.TestCase):
             b=self.bars([(100,100,100,100)]*2)
             with self.subTest(spread=spread), self.assertRaises(ValueError):
                 simulate(b,pd.Series([1,0]),spread_bps=spread)
+    def test_midpoint_spread_moves_long_stop_trigger_and_fill(self):
+        rows=[(100,100,100,100),(100,100,98.14,99)]
+        r=self.run_case(rows,[1,1],spread_bps=20,stop_fraction=.02,take_fraction=.9)
+        trade=r["trades"][0]
+        self.assertEqual(trade["reason"],"stop")
+        self.assertAlmostEqual(trade["exit"],trade["entry"]*(1-.02))
+    def test_midpoint_spread_prevents_long_take_on_mid_only_cross(self):
+        rows=[(100,100,100,100),(100,102.15,99,102.0)]
+        r=self.run_case(rows,[1,1],spread_bps=20,stop_fraction=.9,take_fraction=.02)
+        self.assertEqual(r["trades"],[])
+        self.assertEqual(r["open_side"],1)
     def test_contract_size_and_margin_cap(self):
         r=self.run_case([(100,100,100,100)]*3,[1,0,0],capital=1000,
                         risk_fraction=.5,stop_fraction=.02,
