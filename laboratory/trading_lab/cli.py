@@ -29,14 +29,16 @@ def run_config(config, output):
             reports.extend({**r, "strategy":r["strategy"]+" / baseline"} for r in baseline["reports"])
         for strategy, grid in config["experiments"].items():
             result = advanced_research(bars, strategy, grid, train_size=opts["train_size"], test_size=opts["test_size"], execution_kwargs=execution)
-            normalized = normalize_advanced(result, capital=opts["capital"], simulations=opts["simulations"])
+            normalized = normalize_advanced(result, capital=opts["capital"], simulations=opts["simulations"],
+                                            block_size=opts.get("block_size",1))
             reports.extend({**r, "strategy":r["strategy"]+" / advanced"} for r in normalized["reports"])
         report = {"engine":mode,"scope":"independent_oos","reports":reports,"data_quality":quality,"assumptions":{**opts, "capital_per_fold":opts["capital"], "execution":execution},"limitations":["Different execution and sizing models; independent folds reset capital."]}
         artifacts = {"report.json":json.dumps(report, indent=2, allow_nan=False), "report.html":render_html(report), "equity.csv":export_csv(report)}
     elif mode == "advanced":
         report = advanced_research(bars, **config["research"])
         report["data_quality"] = quality
-        normalized = normalize_advanced(report, capital=(config["research"].get("execution_kwargs") or {}).get("capital",10000.))
+        normalized = normalize_advanced(report, capital=(config["research"].get("execution_kwargs") or {}).get("capital",10000.),
+                                        **config.get("bootstrap", {}))
         normalized["data_quality"] = quality
         artifacts = {"report.json": json.dumps(report, indent=2, allow_nan=False),
                      "report.html": render_html(normalized), "equity.csv": export_csv(normalized),

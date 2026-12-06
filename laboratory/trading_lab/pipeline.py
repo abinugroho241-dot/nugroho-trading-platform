@@ -11,7 +11,7 @@ from trading_lab.evaluation import rank_oos_reports, compare_oos_to_baseline, ab
 def research(bars, experiments, *, train_size, test_size, capital=10000.,
              fee_bps=10., slippage_bps=5., spread_bps=0., periods_per_year=365,
              simulations=1000, seed=42, ablation_variants=None,
-             ablation_baseline=None, ablation_metric="net_profit", holdout_size=0):
+             ablation_baseline=None, ablation_metric="net_profit", holdout_size=0, block_size=1):
     if not experiments:
         raise ValueError("Require at least one experiment")
     if type(holdout_size) is not int or holdout_size < 0 or holdout_size == 1:
@@ -48,7 +48,7 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
                         "unused_tail_bars":result["unused_tail_bars"],
                         "tail_risk_by_fold":[historical_tail_risk(rr) for rr in fold_returns] if complete else [],
                         "bootstrap_by_fold":[bootstrap_returns(rr, simulations=simulations, seed=seed+i,
-                            capital=capital, horizon=len(rr)) for i,rr in enumerate(fold_returns)] if complete else [],
+                            capital=capital, horizon=len(rr), block_size=block_size) for i,rr in enumerate(fold_returns)] if complete else [],
                         "bootstrap_scope":"independent_fold_simulations_not_concatenated"})
     ablation = None
     if ablation_variants is not None:

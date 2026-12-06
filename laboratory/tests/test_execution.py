@@ -158,3 +158,18 @@ class ExecutionTests(unittest.TestCase):
                 trade = result["trades"][0]
                 self.assertEqual(trade["reason"], "stop_out")
                 self.assertAlmostEqual(result["equity"].iloc[-1], trade["margin_required"] / 2)
+
+    def test_floating_quotes_execute_on_opposite_sides(self):
+        bars = self.bars([(100, 100, 100, 100)] * 3)
+        for field in ("open", "high", "low", "close"):
+            bars["bid_" + field] = [99.9, 99.8, 99.5]
+            bars["ask_" + field] = [100.1, 100.2, 100.5]
+        for side, entry, exit_price in [(1, 100.2, 99.5), (-1, 99.8, 100.5)]:
+            result = simulate(bars, pd.Series([side, 0, 0]), fee_bps=0,
+                              slippage_bps=0, quoted_bars=True)
+            trade = result["trades"][0]
+            self.assertEqual((trade["entry"], trade["exit"]), (entry, exit_price))
+            self.assertAlmostEqual(result["net_profit"], trade["quantity"] * side * (exit_price-entry))
+        bars.loc[2, "ask_open"] = 98
+        with self.assertRaisesRegex(ValueError, "Crossed"):
+            simulate(bars, pd.Series([1,0,0]), quoted_bars=True)

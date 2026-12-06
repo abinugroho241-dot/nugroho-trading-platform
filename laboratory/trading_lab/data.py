@@ -124,4 +124,8 @@ def load_ohlcv(path: str | Path, *, as_of: datetime | str, symbol: str, market: 
               'timestamp_semantics': 'bar_close_utc', 'rows': len(df),
               'duplicates': 0, 'missing_volume': int(df.volume.isna().sum()),
               'limitations': limitations, **span}
-    return df[['timestamp','open','high','low','close','volume']].reset_index(drop=True), report
+    columns = ['timestamp','open','high','low','close','volume']
+    quote_columns = [f'{side}_{field}' for side in ('bid','ask') for field in REQUIRED[1:]]
+    if all(col in df for col in quote_columns):
+        columns.extend(quote_columns)
+    return df[columns].reset_index(drop=True), report
