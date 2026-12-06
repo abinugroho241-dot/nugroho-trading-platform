@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/universal-trading-lab-v0-2]
-    paths: ['.github/workflows/xauusd-global-audit-v4.yml']
+    paths: ['.github/workflows/xauusd-global-audit-v4.yml', 'research/xauusd/verify_stage1_replay.py']
 permissions:
   contents: read
 jobs:
@@ -52,6 +52,8 @@ jobs:
         run: |
           git show 0807e1e0a00db62360c29634042c23da399dc1f6:research/xauusd/sweep_fixed_2026.py > /tmp/stage1.py || { git fetch --depth=1 origin 0807e1e0a00db62360c29634042c23da399dc1f6; git show FETCH_HEAD:research/xauusd/sweep_fixed_2026.py > /tmp/stage1.py; }
           python /tmp/stage1.py
+      - name: Verify exact Stage 1 replay and activity coverage
+        run: python research/xauusd/verify_stage1_replay.py --input-dir /tmp/sweep --output /tmp/global_audit_v4/stage1_replay_verification.json --source /tmp/stage1.py
       - uses: actions/upload-artifact@v4
         with:
           name: xauusd-global-audit-v4

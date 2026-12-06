@@ -1,0 +1,140 @@
+{
+  "status": "PASS",
+  "reference_artifact": "xauusd-global-audit-v4, run 47613662781, artifact 15973452478",
+  "reference_artifact_zip_sha256": "db371953aa5402bc935e26dd1242f54e848f1df745b54b39cb07e2cb8e013e51",
+  "stage1_source_commit": "0807e1e0a00db62360c29634042c23da399dc1f6",
+  "stage1_source_blob_sha": "6eca820590227733b43a34a575e8f738ae3baf1e",
+  "expected_stage1_source_blob_sha": "6eca820590227733b43a34a575e8f738ae3baf1e",
+  "ledger_hash_and_rowcount_match": true,
+  "historical_activity_finding": "All six original-direction ledgers stop by 2007; the pinned Stage 1 source breaks when integer minimum size falls below one ounce.",
+  "frequency_denominator_finding": "The Stage 1 metric divides trades by 240 calendar months despite only 14\u201322 active months; both rates are reported below.",
+  "checks": [
+    {
+      "strategy": "M1_original_TP0.75",
+      "trade_count": 272,
+      "expected_trade_count": 272,
+      "trade_ledger_sha256": "676da61d6358adbddcdd99edd562bd7b543759220c94b8ab595e8e21b984df3e",
+      "expected_ledger_sha256": "676da61d6358adbddcdd99edd562bd7b543759220c94b8ab595e8e21b984df3e",
+      "first_entry_utc": "2006-01-05T16:12:00+00:00",
+      "last_entry_utc": "2007-02-23T03:56:00+00:00",
+      "active_years": [
+        2006,
+        2007
+      ],
+      "active_months": 14,
+      "reported_entries_per_month_over_240_months": 1.1333333333333333,
+      "entries_per_active_month": 19.428571428571427,
+      "ending_equity_usd": 91.90000000000096,
+      "net_usd": -158.10000000000014,
+      "win_rate": 0.3786764705882353,
+      "profit_factor": 0.2160071407319248,
+      "max_drawdown": 0.6326057407851609
+    },
+    {
+      "strategy": "M1_original_TP1.0",
+      "trade_count": 278,
+      "expected_trade_count": 278,
+      "trade_ledger_sha256": "a7849bdfebc17d2228c8032e1cf737485b7c6d0da7ae7d6d5617d7747749b8e9",
+      "expected_ledger_sha256": "a7849bdfebc17d2228c8032e1cf737485b7c6d0da7ae7d6d5617d7747749b8e9",
+      "first_entry_utc": "2006-01-05T16:12:00+00:00",
+      "last_entry_utc": "2007-03-05T16:18:00+00:00",
+      "active_years": [
+        2006,
+        2007
+      ],
+      "active_months": 15,
+      "reported_entries_per_month_over_240_months": 1.1583333333333334,
+      "entries_per_active_month": 18.533333333333335,
+      "ending_equity_usd": 91.44000000000086,
+      "net_usd": -158.56000000000023,
+      "win_rate": 0.3237410071942446,
+      "profit_factor": 0.3068112267202935,
+      "max_drawdown": 0.6366237482117322
+    },
+    {
+      "strategy": "M5_original_TP0.75",
+      "trade_count": 279,
+      "expected_trade_count": 279,
+      "trade_ledger_sha256": "d0b2462214f400041450df0407691cb81c51af92965dfa27f6759ff665e170d6",
+      "expected_ledger_sha256": "d0b2462214f400041450df0407691cb81c51af92965dfa27f6759ff665e170d6",
+      "first_entry_utc": "2006-01-05T16:15:00+00:00",
+      "last_entry_utc": "2007-03-15T19:20:00+00:00",
+      "active_years": [
+        2006,
+        2007
+      ],
+      "active_months": 15,
+      "reported_entries_per_month_over_240_months": 1.1625,
+      "entries_per_active_month": 18.6,
+      "ending_equity_usd": 91.9500000000006,
+      "net_usd": -158.05000000000018,
+      "win_rate": 0.3835125448028674,
+      "profit_factor": 0.2348470178156465,
+      "max_drawdown": 0.6324058527224762
+    },
+    {
+      "strategy": "M5_original_TP1.0",
+      "trade_count": 302,
+      "expected_trade_count": 302,
+      "trade_ledger_sha256": "2fe4d867a4c9568d14ce245e25773129944674e216120f39d9e55903e79b4b2e",
+      "expected_ledger_sha256": "2fe4d867a4c9568d14ce245e25773129944674e216120f39d9e55903e79b4b2e",
+      "first_entry_utc": "2006-01-05T16:15:00+00:00",
+      "last_entry_utc": "2007-04-10T17:10:00+00:00",
+      "active_years": [
+        2006,
+        2007
+      ],
+      "active_months": 16,
+      "reported_entries_per_month_over_240_months": 1.2583333333333333,
+      "entries_per_active_month": 18.875,
+      "ending_equity_usd": 91.66000000000072,
+      "net_usd": -158.3400000000002,
+      "win_rate": 0.3410596026490066,
+      "profit_factor": 0.3468899521531097,
+      "max_drawdown": 0.6357494833889692
+    },
+    {
+      "strategy": "M15_original_TP0.75",
+      "trade_count": 271,
+      "expected_trade_count": 271,
+      "trade_ledger_sha256": "1ee2cbbb38862f769bae11221f6a948bcfe15771df18c28023d54a18b05e9805",
+      "expected_ledger_sha256": "1ee2cbbb38862f769bae11221f6a948bcfe15771df18c28023d54a18b05e9805",
+      "first_entry_utc": "2006-01-05T16:30:00+00:00",
+      "last_entry_utc": "2007-12-18T18:15:00+00:00",
+      "active_years": [
+        2006,
+        2007
+      ],
+      "active_months": 22,
+      "reported_entries_per_month_over_240_months": 1.1291666666666669,
+      "entries_per_active_month": 12.318181818181818,
+      "ending_equity_usd": 91.95000000000118,
+      "net_usd": -158.04999999999995,
+      "win_rate": 0.3726937269372694,
+      "profit_factor": 0.212192204167082,
+      "max_drawdown": 0.6341317841795323
+    },
+    {
+      "strategy": "M15_original_TP1.0",
+      "trade_count": 273,
+      "expected_trade_count": 273,
+      "trade_ledger_sha256": "0e741c3587862f849023427fa3af358924c066a102f8c9fe8e54f321b531d64c",
+      "expected_ledger_sha256": "0e741c3587862f849023427fa3af358924c066a102f8c9fe8e54f321b531d64c",
+      "first_entry_utc": "2006-01-05T16:30:00+00:00",
+      "last_entry_utc": "2007-12-20T18:45:00+00:00",
+      "active_years": [
+        2006,
+        2007
+      ],
+      "active_months": 22,
+      "reported_entries_per_month_over_240_months": 1.1375,
+      "entries_per_active_month": 12.409090909090908,
+      "ending_equity_usd": 91.78000000000118,
+      "net_usd": -158.21999999999997,
+      "win_rate": 0.3113553113553113,
+      "profit_factor": 0.2836185819070905,
+      "max_drawdown": 0.636255548509829
+    }
+  ],
+  "failures": []
+}
