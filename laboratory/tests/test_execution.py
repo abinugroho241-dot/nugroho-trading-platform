@@ -31,3 +31,22 @@ class ExecutionTests(unittest.TestCase):
         t=r["trades"][0]
         self.assertAlmostEqual(r["net_profit"],-t["quantity"]*.2)
         self.assertAlmostEqual(t["pnl"],r["net_profit"])
+    def test_contract_size_and_margin_cap(self):
+        r=self.run_case([(100,100,100,100)]*3,[1,0,0],capital=1000,
+                        risk_fraction=.5,stop_fraction=.02,
+                        contract={"contract_size":1,"min_lot":.01,"lot_step":.01,"leverage":1})
+        self.assertEqual(len(r["equity"]),3)
+        trade=r["trades"][0]
+        self.assertEqual(trade["lots"],10)
+        self.assertEqual(trade["quantity"],10)
+        self.assertLessEqual(trade["margin_required"],1000)
+        self.assertEqual(r["contract_model"],"lot_sizing_with_initial_margin_cap")
+    def test_contract_minimum_lot_infeasible(self):
+        r=self.run_case([(100,100,100,100)]*3,[1,0,0],capital=100,
+                        risk_fraction=.01,stop_fraction=.02,
+                        contract={"contract_size":100,"min_lot":.01,"lot_step":.01,"leverage":100})
+        self.assertEqual(r["trades"],[])
+        self.assertEqual(len(r["equity"]),3)
+    def test_incomplete_contract_rejected(self):
+        with self.assertRaises(ValueError):
+            self.run_case([(100,100,100,100)]*2,[1,0],contract={"contract_size":100})
