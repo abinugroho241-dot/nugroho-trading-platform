@@ -65,6 +65,14 @@ class ExecutionTests(unittest.TestCase):
         self.assertEqual(r["trades"][0]["reason"],"stop_out")
         self.assertAlmostEqual(r["trades"][0]["exit"],180)
         self.assertAlmostEqual(r["equity"].iloc[-1],200)
+    def test_contract_stop_out_gap_fills_at_open(self):
+        rows=[(100,100,100,100),(100,100,100,100),(15,16,14,15)]
+        r=self.run_case(rows,[1,1,1],capital=1000,risk_fraction=1,
+                        stop_fraction=.9,take_fraction=.9,
+                        contract={"contract_size":1,"min_lot":.01,"lot_step":.01,
+                                  "leverage":1,"stop_out_level_percent":20})
+        self.assertEqual(r["trades"][0]["reason"],"stop_out_gap")
+        self.assertAlmostEqual(r["trades"][0]["exit"],15)
     def test_invalid_stop_out_level_rejected(self):
         for level in (-1,100,True,float("nan")):
             contract={"contract_size":100,"min_lot":.01,"lot_step":.01,
