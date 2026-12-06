@@ -33,6 +33,7 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
             folds.append(row)
         complete = bool(folds) and all(f["metrics"] is not None for f in folds)
         reports.append({"strategy":name,"folds":folds,"complete":complete,
+                        "parameter_stability":result["parameter_stability"],
                         "unused_tail_bars":result["unused_tail_bars"],
                         "tail_risk_by_fold":[historical_tail_risk(rr) for rr in fold_returns] if complete else [],
                         "bootstrap_by_fold":[bootstrap_returns(rr, simulations=simulations, seed=seed+i,

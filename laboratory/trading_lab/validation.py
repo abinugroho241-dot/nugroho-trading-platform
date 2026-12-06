@@ -2,6 +2,7 @@
 from trading_lab.optimization import grid_search
 from trading_lab.strategies import generate_targets
 from trading_lab.backtest import run_backtest
+from trading_lab.diagnostics import parameter_stability
 import pandas as pd
 
 def walk_forward(bars, strategy, grid, *, train_size, test_size,
@@ -30,4 +31,5 @@ def walk_forward(bars, strategy, grid, *, train_size, test_size,
             fold["oos"] = run_backtest(test, targets.iloc[train_size:], **(backtest_kwargs or {}))
         folds.append(fold)
     return {"folds": folds, "scope": "rolling_oos_independent_flat_start",
+            "parameter_stability":parameter_stability(folds),
             "unused_tail_bars": (len(bars)-train_size) % test_size}

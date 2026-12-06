@@ -5,6 +5,7 @@ import pandas as pd
 from trading_lab.execution import simulate
 from trading_lab.strategies import generate_targets
 from trading_lab.xau_alignment import confirm_targets
+from trading_lab.diagnostics import parameter_stability
 
 def advanced_research(bars, strategy, grid, *, train_size, test_size,
                       direction="long", execution_kwargs=None, max_trials=1000,
@@ -69,6 +70,7 @@ def advanced_research(bars, strategy, grid, *, train_size, test_size,
                       "open_side":result["open_side"]})
     return {"scope":"advanced_independent_flat_start_oos","direction":direction,
             "strategy":strategy,"folds":folds,"unused_tail_bars":(len(bars)-train_size)%test_size,
+            "parameter_stability":parameter_stability(folds),
             "confirmation":({"strategy":confirmation_strategy,"direction":confirm_direction,
                              "params":confirm_params,"max_age_minutes":confirmation_max_age_minutes,
                              "timestamp_convention":"completed_utc_bar_close"}
