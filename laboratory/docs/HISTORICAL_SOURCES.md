@@ -24,3 +24,11 @@ Local runtime network test (2026-12-05): direct DNS request to data.binance.visi
 Run integration on network-enabled GitHub Actions, verify archive/checksum, collect provenance (without committing raw downloaded data), then perform a full-range coverage and gap report. Never mark data available based solely on a public URL.
 
 Other markets (forex, equities, metals, indices, futures) remain pending validated licensing, calendar, currency, corporate actions, and provenance rules.
+
+## XAU/USD M1 candidate — not approved or ingested (2026-12-06)
+
+HistData's official pages list XAU/USD, offer M1 and tick files organized by pair/year/month, and the download portal shows an XAU/USD entry for August 2005. This is a candidate for a 20-year coverage probe, not proof of a continuous 20-year series. The provider's FAQ says M1 bars are based on bid ticks, bid/ask is present only in Generic ASCII tick files, timestamps use EST without daylight-saving adjustment, and the provider gives no warranty or certification.
+
+The official FAQ/download pages reviewed do not state an explicit data-use or redistribution license. Public access and a free download are not treated as permission. No files were downloaded or used. Do not mark data rights, actual history coverage, or historical-spread execution as passed until terms are clarified and the downloaded files are audited.
+
+Official pages reviewed: [HistData FAQ](https://www.histdata.com/f-a-q/), [download portal](https://www.histdata.com/download-free-forex-data/), [data specification](https://www.histdata.com/f-a-q/data-files-detailed-specification/).
