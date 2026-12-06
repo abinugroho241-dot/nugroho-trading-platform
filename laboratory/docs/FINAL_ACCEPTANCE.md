@@ -42,3 +42,12 @@ These are documentation findings, not successful dataset ingestion or legal clea
 See [V1.0_GATE_MATRIX.md](V1.0_GATE_MATRIX.md) for the complete 20-criterion assessment against the latest reviewed branch HEAD, current CI run IDs, the verified V4 provenance, and remaining blockers.
 
 Latest code commits reviewed: `3f45449dfd14d0050287960471c6cefe83f86170` and test commit `9a609546dc9ad1b1bf545c237fc45f81b9ace5e6`. 89/89 local unit tests passed; laboratory CI run `47617304781` and web/API CI run `47617304698` also passed on code-containing commit `666897d14c146499c84c9670ea84ac85f34e1a67`. Corrected XAUUSD V4 run `47613662781` completed successfully and its downloaded artifact digest and checked-out SHA match the recorded provenance. The artifact still reports zero candidates passing and six scientific/execution blockers. The free XAU/USD M1 source candidate from 2005 is not ingested because its documented license terms remain unclear. This is not a release candidate; V1.0 remains **HOLD**.
+
+
+## 2026-12-06 follow-up — completed-bar alignment and data rights
+
+Code HEAD reviewed: `518ee3040029bf67c9254ac4d2bdc82fa11e4f0b`. The timeframe alignment helper now specifies UTC bar-close timestamps, backward as-of matching, maximum-age filtering, and rejects invalid age values or ambiguous fields. New regression tests cover those inputs and existing future/stale alignment cases. The full local laboratory suite passed 92/92. Laboratory CI [47634438175](https://github.com/abinugroho241-dot/nugroho-trading-platform/actions/runs/47634438175) and web/API CI [47634438178](https://github.com/abinugroho241-dot/nugroho-trading-platform/actions/runs/47634438178) succeeded on this code HEAD.
+
+This narrows the alignment helper's input ambiguity but does not certify end-to-end multi-timeframe strategy synchronization; gate 8 remains Partial. No acceptance gate changed status: 10/20 Pass, 9 Partial, 1 Blocked; release remains HOLD.
+
+Official data-rights review: Dukascopy's Terms of Use limit downloads to personal, non-commercial use and prohibit database construction or automated access without express written consent. HistData's official FAQ lists XAU/USD tick/M1 data, identifies M1 OHLC as bid-based, specifies fixed EST without DST, and gives no warranty. The reviewed pages do not establish sufficient permission for automated storage/redistribution. No data was downloaded. The source/license blocker remains open.
