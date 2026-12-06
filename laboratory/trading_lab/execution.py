@@ -6,10 +6,11 @@ borrow, funding, liquidity or partial fills are modeled.
 import math
 import pandas as pd
 from trading_lab.risk import position_size
+from trading_lab.xau_contract import size_trade
 
 def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
              max_exposure=1., stop_fraction=.02, take_fraction=.04,
-             fee_bps=10., slippage_bps=5.):
+             fee_bps=10., slippage_bps=5., contract=None):
     params=(capital,risk_fraction,max_exposure,stop_fraction,take_fraction,fee_bps,slippage_bps)
     if not all(math.isfinite(x) for x in params) or capital<=0 or not 0<risk_fraction<=1 or not 0<max_exposure<=1 or not 0<stop_fraction<1 or not 0<take_fraction<1 or not 0<=fee_bps<10000 or not 0<=slippage_bps<10000:
         raise ValueError("Invalid parameters")
@@ -22,20 +23,29 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
         if not all(math.isfinite(x) and x>0 for x in (o,h,l,c)) or h<max(o,c) or l>min(o,c):
             raise ValueError("Invalid OHLC")
     fee,slip=fee_bps/10000,slippage_bps/10000
+    if contract is not None:
+        required={"contract_size","min_lot","lot_step","leverage"}
+        if not isinstance(contract,dict) or set(contract)!=required:
+            raise ValueError("Contract requires contract_size, min_lot, lot_step, and leverage")
+        if any(not isinstance(v,(int,float)) or not math.isfinite(v) for v in contract.values()):
+            raise ValueError("Contract values must be finite")
     cash=float(capital)
     side=0
     qty=entry=stop=take=entry_fee=0.
+    entry_lots=margin_required=0.
     trades=[]
     equity=[]
     def exit_trade(raw,reason,timestamp):
-        nonlocal cash,side,qty
+        nonlocal cash,side,qty,entry_lots,margin_required
         price=raw*(1-side*slip)
         pnl=side*qty*(price-entry)-qty*price*fee
         cash+=pnl
-        trades.append(dict(side=side,quantity=qty,entry=entry,exit=price,
+        trades.append(dict(side=side,quantity=qty,lots=entry_lots if contract else None,
+                           margin_required=margin_required if contract else None,entry=entry,exit=price,
                            pnl=pnl-entry_fee,reason=reason,timestamp=str(timestamp)))
         side=0
         qty=0.
+        entry_lots=margin_required=0.
     for i,b in enumerate(bars.itertuples(index=False)):
         target=int(targets.iloc[i-1]) if i else 0
         if side:
@@ -52,10 +62,20 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
             entry=b.open*(1+side*slip)
             stop=entry*(1-side*stop_fraction)
             take=entry*(1+side*take_fraction)
-            qty=position_size(cash,entry,stop,risk_fraction=risk_fraction,
-                              max_exposure=max_exposure,cost_bps=fee_bps+slippage_bps if fee_bps+slippage_bps<10000 else 9999)["quantity"]
-            entry_fee=qty*entry*fee
-            cash-=entry_fee
+            if contract is None:
+                qty=position_size(cash,entry,stop,risk_fraction=risk_fraction,
+                                  max_exposure=max_exposure,cost_bps=fee_bps+slippage_bps if fee_bps+slippage_bps<10000 else 9999)["quantity"]
+            else:
+                sizing=size_trade(cash,entry,stop,**contract,risk_fraction=risk_fraction,
+                                  roundtrip_cost_per_oz=entry*2*(fee+slip))
+                entry_lots=sizing["lots"]
+                margin_required=sizing.get("margin",0.)
+                qty=entry_lots*contract["contract_size"]
+                if qty<=0:
+                    side=0
+            if qty>0:
+                entry_fee=qty*entry*fee
+                cash-=entry_fee
         if side:
             stop_hit=b.low<=stop if side==1 else b.high>=stop
             take_hit=b.high>=take if side==1 else b.low<=take
@@ -67,4 +87,5 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
     curve=pd.Series(equity,index=ts,name="equity")
     return {"equity":curve,"trades":trades,"open_side":side,
             "net_profit":float(curve.iloc[-1]-capital),
-            "scope":"research_only_no_margin_model"}
+            "contract_model":"lot_sizing_with_initial_margin_cap" if contract else None,
+            "scope":"research_only_margin_liquidation_not_modeled" if contract else "research_only_no_margin_model"}
