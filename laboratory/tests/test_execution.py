@@ -57,6 +57,17 @@ class ExecutionTests(unittest.TestCase):
         r=self.run_case(rows,[1,1],spread_bps=20,stop_fraction=.9,take_fraction=.02)
         self.assertEqual(r["trades"],[])
         self.assertEqual(r["open_side"],1)
+    def test_midpoint_spread_moves_short_stop_trigger_and_fill(self):
+        rows=[(100,100,100,100),(100,101.85,99,100)]
+        r=self.run_case(rows,[-1,-1],spread_bps=20,stop_fraction=.02,take_fraction=.9)
+        trade=r["trades"][0]
+        self.assertEqual(trade["reason"],"stop")
+        self.assertAlmostEqual(trade["exit"],trade["entry"]*(1+.02))
+    def test_midpoint_spread_prevents_short_take_on_mid_only_cross(self):
+        rows=[(100,100,100,100),(100,101,97.85,98)]
+        r=self.run_case(rows,[-1,-1],spread_bps=20,stop_fraction=.9,take_fraction=.02)
+        self.assertEqual(r["trades"],[])
+        self.assertEqual(r["open_side"],-1)
     def test_contract_size_and_margin_cap(self):
         r=self.run_case([(100,100,100,100)]*3,[1,0,0],capital=1000,
                         risk_fraction=.5,stop_fraction=.02,
