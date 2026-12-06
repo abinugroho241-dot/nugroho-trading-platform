@@ -4,8 +4,8 @@
 
 ## Evidence
 
-- Audit workflow run `47607226962`, commit `f4fbf52cd07fb054f1b6d16b3e1f0fbe54463c27`, completed successfully on 2026-12-06.
-- Artifact `xauusd-global-audit-v4`, artifact ID `15970356522`, SHA-256 `2c1d8aff6068b905ece4e51b5765d12c35ace34fe4c445b14a3357417de8ca07`.
+- Audit workflow run `47613662781`, commit `1c7f53df15b41c2b7fe46be545593b199f1d5867`, completed successfully on 2026-12-06. The sweep and Stage 1 replay steps both passed.
+- Artifact `xauusd-global-audit-v4`, artifact ID `15973452478`, SHA-256 `db371953aa5402bc935e26dd1242f54e848f1df745b54b39cb07e2cb8e013e51`.
 - The artifact contains 19,884 parameter/configuration rows across stages 1–9. The standard-cost family has 2,188 unique active return paths after duplicate-path filtering.
 - V4's configured qualification screen passed **0** candidates. Its family-wise synchronized block-bootstrap p-values were **1.0** for block lengths 10, 20 and 60; the separate standard-cost studentized bootstrap also returned p=1.0 for all three block lengths. There is no statistically supported winner in this screen.
 - Among non-diagnostic standard-cost rows, the largest net result in the artifact is only USD 7.42 across 41 trades (0.49 trades/month, PF 1.19, win rate 43.9%, HAC annualized Sharpe 0.21). This is exploratory and fails the stated frequency, win-rate, PF, Sharpe and trade-count gates.
@@ -26,7 +26,7 @@ Further scope limitations: the historical series comes from pinned public GitHub
 
 ## Reproducibility correction
 
-The V4 workflow used to check out a fixed old source SHA (`9de7b61…`) while the run reported a later branch SHA. The workflow has now been changed to use the triggering commit and record the checked-out SHA, script hash, workflow hash, Stage 1 source pin and dataset pins in the artifact. That correction is **pending a fresh successful V4 CI run**; the older artifact remains evidence only for the source it actually executed.
+The V4 workflow used to check out a fixed old source SHA (`9de7b61…`) while the run reported a later branch SHA. The workflow now checks out ${{ github.sha }}. The successful run's provenance.txt confirms event_sha and checked_out_sha both equal 1c7f53df15b41c2b7fe46be545593b199f1d5867; it records audit script SHA-256 0eec04aa90ba8182ee9d620b0a0975f2cce6e0b0b3a313aa09e85f075c0097c4, the pinned Stage 1 source, and all four dataset repository SHAs. This closes the source-attribution mismatch for this run. It does not close the separate Stage 1 equality blocker: CI replays the old script but does not assert row-by-row equivalence with V4.
 
 ## Next research gate
 
