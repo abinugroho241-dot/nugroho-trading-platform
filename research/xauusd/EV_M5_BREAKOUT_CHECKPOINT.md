@@ -40,3 +40,10 @@ Net terminal equity is effectively zero; numeric floating-point underflow means 
 ## Reproducibility files
 
 This directory includes the Python screen, ranking, transaction CSV, daily/weekly/monthly/yearly exports, annual/monthly summaries, figures, source quality report and SHA-256 for each downloaded annual compressed file. The script expects the 20 provider files at `/tmp/ev-xau-m5/YYYY.json.gz`; source data are not republished in this checkpoint.
+
+
+## Second family screen: RSI mean-reversion crossover
+
+A separate fixed 8-cell screen used RSI14 threshold crossings (20/80 or 30/70), ATR14 stop 1.5/2.5, RR 1.5/2, both directions, same next-bar bid/ask fill, USD 0.05/side slippage and 12-bar maximum hold. All 8 rows had negative expectancy, PF below 0.50, and maximum drawdown near 100% under theoretical sizing. The best-PF row was `RSI14_cross20_ATR2.5_RR2.0`: 4,950 trades, WR 40.67%, PF 0.491, expectancy -0.175 R, 20.63 trades/month. It nearly matches the requested frequency, but fails profitability, WR, PF, Sharpe, DD and full-cost/account-feasibility requirements. No candidate qualifies.
+
+This mean-reversion family is also exploratory. The full 2006–2025 window was screened; these results are not OOS and do not create an untouched holdout. No final-candidate Monte Carlo or walk-forward was run because none of the 24 exploratory cells qualified.
