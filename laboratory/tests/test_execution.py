@@ -54,6 +54,14 @@ class ExecutionTests(unittest.TestCase):
         base=simulate(b,pd.Series([1,0,0]),fee_bps=0,slippage_bps=0)
         costly=simulate(b,pd.Series([1,0,0]),fee_bps=100,slippage_bps=50,spread_bps=100)
         self.assertLess(costly["trades"][0]["quantity"],base["trades"][0]["quantity"])
+
+    def test_contract_volume_limit_caps_single_open_position(self):
+        b=self.bars([(2500,2500,2500,2500)]*4)
+        contract={"contract_size":100,"min_lot":.01,"lot_step":.01,
+                  "leverage":2000,"max_lot":.03,"volume_limit":.02}
+        r=simulate(b,pd.Series([1,0,0,0]),capital=250,risk_fraction=.5,
+                   stop_fraction=.02,take_fraction=.9,contract=contract)
+        self.assertEqual(r["trades"][0]["lots"],.02)
     def test_midpoint_spread_moves_long_stop_trigger_and_fill(self):
         rows=[(100,100,100,100),(100,100,98.14,99)]
         r=self.run_case(rows,[1,1],spread_bps=20,stop_fraction=.02,take_fraction=.9)

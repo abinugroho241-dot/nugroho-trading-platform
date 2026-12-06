@@ -32,7 +32,7 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
     fee,slip,half_spread=fee_bps/10000,slippage_bps/10000,spread_bps/20000
     if contract is not None:
         required={"contract_size","min_lot","lot_step","leverage"}
-        optional={"stop_out_level_percent"}
+        optional={"stop_out_level_percent", "max_lot", "volume_limit"}
         if (not isinstance(contract,dict) or not required.issubset(contract)
                 or set(contract)-required-optional):
             raise ValueError("Contract requires contract_size, min_lot, lot_step, and leverage")
@@ -97,7 +97,7 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
                                   max_exposure=max_exposure,cost_bps=per_side_cost_bps)["quantity"]
             else:
                 sizing=size_trade(cash,entry,stop,
-                                  **{key:contract[key] for key in ("contract_size","min_lot","lot_step","leverage")},
+                                  **{key:contract[key] for key in ("contract_size","min_lot","lot_step","leverage","max_lot","volume_limit") if key in contract},
                                   risk_fraction=risk_fraction,
                                   roundtrip_cost_per_oz=entry*(2*(fee+slip)+2*half_spread))
                 entry_lots=sizing["lots"]

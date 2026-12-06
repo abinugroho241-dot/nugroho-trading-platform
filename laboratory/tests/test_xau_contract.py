@@ -13,3 +13,14 @@ class TestContract(unittest.TestCase):
     def test_margin(self):
         r=size_trade(100,2500,2499.9,contract_size=100,min_lot=.01,lot_step=.01,leverage=10)
         self.assertEqual(r["lots"],0)
+
+    def test_max_lot_and_volume_limit_cap_position(self):
+        kwargs=dict(contract_size=100,min_lot=.01,lot_step=.01,leverage=2000,
+                    risk_fraction=.5,max_lot=.03,volume_limit=.02)
+        r=size_trade(250,2500,2450,**kwargs)
+        self.assertEqual(r["lots"],.02)
+
+    def test_volume_limit_below_minimum_lot_is_invalid(self):
+        with self.assertRaises(ValueError):
+            size_trade(1000,2500,2498,contract_size=100,min_lot=.01,lot_step=.01,
+                       leverage=2000,volume_limit=.001)
