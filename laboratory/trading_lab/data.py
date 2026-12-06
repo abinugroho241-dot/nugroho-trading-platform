@@ -80,12 +80,16 @@ def load_ohlcv(path: str | Path, *, as_of: datetime | str, symbol: str, market: 
     if 'volume' not in df:
         df['volume'] = pd.NA
     else:
+        supplied = df.volume.notna()
         df['volume'] = pd.to_numeric(df['volume'], errors='coerce')
+        if (supplied & df.volume.isna()).any():
+            raise DataQualityError('Non-numeric supplied volume')
     if not df[list(REQUIRED[1:])].apply(lambda col: col.map(math.isfinite)).all().all():
         raise DataQualityError('Nonfinite OHLC prices')
     if not df.volume.dropna().map(math.isfinite).all():
         raise DataQualityError('Nonfinite volume')
-    if (df[list(REQUIRED[1:])] <= 0).any().any():
+    signed_futures = str(market).strip().lower() == 'futures'
+    if not signed_futures and (df[list(REQUIRED[1:])] <= 0).any().any():
         raise DataQualityError('Nonpositive OHLC prices')
     bad = ((df.high < df.low) | (df.high < df[['open','close']].max(axis=1)) |
            (df.low > df[['open','close']].min(axis=1)))
@@ -107,6 +111,8 @@ def load_ohlcv(path: str | Path, *, as_of: datetime | str, symbol: str, market: 
     if df.empty:
         raise DataQualityError('No records in rolling target window')
     limitations = []
+    if signed_futures and (df[list(REQUIRED[1:])] <= 0).any().any():
+        limitations.append('Signed futures prices preserved for audit; percentage-return engines require positive prices')
     if df.volume.isna().any():
         limitations.append('Volume missing in some or all candles')
     span = rolling_coverage(df.timestamp.iloc[0], df.timestamp.iloc[-1], cutoff, years)

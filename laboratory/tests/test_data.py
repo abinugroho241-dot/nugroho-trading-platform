@@ -11,11 +11,11 @@ BASE = [
 ]
 
 class TestDataEngine(unittest.TestCase):
-    def ingest(self, rows):
+    def ingest(self, rows, market="synthetic_test_only"):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d)/'candles.csv'
             pd.DataFrame(rows).to_csv(p,index=False)
-            return load_ohlcv(p,as_of=ASOF,symbol='TEST',market='synthetic_test_only',source='unit_test',timeframe='1D')
+            return load_ohlcv(p,as_of=ASOF,symbol='TEST',market=market,source='unit_test',timeframe='1D')
 
     def test_valid_dataset_preserves_missing_volume(self):
         frame, report = self.ingest(BASE)
@@ -42,5 +42,17 @@ class TestDataEngine(unittest.TestCase):
     def test_reject_outside_window(self):
         old=[dict(x,timestamp=x['timestamp'].replace('2025','2000')) for x in BASE]
         with self.assertRaises(DataQualityError): self.ingest(old)
+
+    def test_signed_futures_preserved_only_for_audit(self):
+        rows = [dict(BASE[0], open=1, high=2, low=-4, close=-3)]
+        frame, audit = self.ingest(rows, market="futures")
+        self.assertEqual(frame.close.iloc[0], -3)
+        self.assertTrue(any("Signed futures" in x for x in audit["limitations"]))
+        with self.assertRaises(DataQualityError):
+            self.ingest(rows, market="gold")
+
+    def test_invalid_volume_differs_from_missing_volume(self):
+        with self.assertRaises(DataQualityError):
+            self.ingest([dict(BASE[0], volume="unknown")])
 
 if __name__ == '__main__': unittest.main()

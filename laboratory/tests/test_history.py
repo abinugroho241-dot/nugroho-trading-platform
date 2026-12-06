@@ -30,7 +30,7 @@ class HistoryTests(unittest.TestCase):
                          [(2024,12),(2025,1)])
     def test_valid_stitch(self):
         df,r=assemble_history(**BASE,fetcher=feeder())
-        self.assertEqual(r["archive_months_verified"],3)
+        self.assertEqual(r["archive_months_verified"],2)
         self.assertEqual(r["quality"]["estimated_missing_candles"],0)
         self.assertEqual(r["data_integrity"],"PRELIMINARY_PASS")
         self.assertFalse(r["backtest_ready"])
@@ -58,5 +58,26 @@ class HistoryTests(unittest.TestCase):
     def test_bad_checksum(self):
         def f(*args):return fake_archive(2024,1),{"checksum_verified":False,"sha256":"bad"}
         with self.assertRaises(HistoryError):assemble_history(**BASE,fetcher=f)
+
+    def test_month_start_close_comes_from_previous_open_month(self):
+        opts = dict(BASE, start="2024-02-01T00:00:00Z", as_of="2024-02-01T00:00:00Z")
+        frame, report = assemble_history(**opts, fetcher=feeder())
+        self.assertEqual(len(frame), 1)
+        self.assertTrue(report["boundary_complete"])
+        self.assertEqual(report["archive_provenance"][0]["month"], 1)
+
+    def test_checksum_metadata_cannot_attest_other_bytes(self):
+        def fetch(*args):
+            data, meta = feeder()(*args)
+            return data, dict(meta, sha256="0" * 64)
+        with self.assertRaisesRegex(HistoryError, "recorded checksum"):
+            assemble_history(**BASE, fetcher=fetch)
+
+    def test_missing_first_close_fails_even_with_regular_intervals(self):
+        opts = dict(BASE, start="2024-02-17T00:00:00Z")
+        _, report = assemble_history(**opts, fetcher=feeder(gap=(2024, 2)), allow_incomplete=True)
+        self.assertEqual(report["quality"]["estimated_missing_candles"], 0)
+        self.assertFalse(report["boundary_complete"])
+        self.assertEqual(report["data_integrity"], "INCOMPLETE")
 
 if __name__=="__main__":unittest.main()

@@ -1,8 +1,10 @@
 """Strict Binance monthly archive stitching. Research only; no synthetic bars."""
 import json
+import hashlib
+import numpy as np
 from pathlib import Path
 import pandas as pd
-from .binance_archive import download_monthly, parse_monthly_zip
+from .binance_archive import INTERVAL_MS, download_monthly, parse_monthly_zip
 from .quality import analyze_quality, dataset_sha256, normalize_symbol, normalize_timeframe
 
 class HistoryError(ValueError): pass
@@ -22,13 +24,22 @@ def assemble_history(*, symbol, timeframe, start, as_of, fetcher=download_monthl
     if a.tzinfo is None or b.tzinfo is None: raise HistoryError("Timezone-aware range required")
     a,b=a.tz_convert("UTC"),b.tz_convert("UTC")
     if b>pd.Timestamp.now(tz="UTC"): raise HistoryError("Cannot fetch future history")
-    jobs=months_in_window(a.isoformat(),b.isoformat())
+    if timeframe not in INTERVAL_MS or a > b:
+        raise HistoryError("Invalid Binance timeframe or reversed window")
+    interval = pd.Timedelta(milliseconds=INTERVAL_MS[timeframe])
+    first_close, last_close = a.ceil(interval), b.floor(interval)
+    if first_close > last_close:
+        raise HistoryError("No completed bars in requested date window")
+    # Monthly archive membership follows the OPEN time, including at month boundaries.
+    jobs = months_in_window(first_close - interval, last_close - interval)
     frames=[]; provenance=[]; failures=[]
     for year,month in jobs:
         try:
             blob,source=fetcher(symbol,timeframe,year,month)
             if source.get("checksum_verified") is not True or not source.get("sha256"):
                 raise HistoryError("Unverified archive checksum")
+            if hashlib.sha256(blob).hexdigest() != source["sha256"]:
+                raise HistoryError("Returned archive bytes differ from recorded checksum")
             frame=parse_monthly_zip(blob,symbol=symbol,timeframe=timeframe,year=year,month=month)
             frames.append(frame)
             provenance.append({"year":year,"month":month,"bars":len(frame),
@@ -46,6 +57,8 @@ def assemble_history(*, symbol, timeframe, start, as_of, fetcher=download_monthl
         raise HistoryError("Duplicate or unsorted bars across monthly archives")
     for col in ("open","high","low","close","volume"):
         df[col]=pd.to_numeric(df[col],errors="raise")
+    if not np.isfinite(df[["open","high","low","close","volume"]].to_numpy(dtype=float)).all():
+        raise HistoryError("Nonfinite OHLCV")
     if (df[["open","high","low","close"]] <= 0).any().any() or (df.volume < 0).any():
         raise HistoryError("Nonpositive OHLC or negative volume")
     if ((df.high < df[["open","close","low"]].max(axis=1)) |
@@ -53,12 +66,14 @@ def assemble_history(*, symbol, timeframe, start, as_of, fetcher=download_monthl
         raise HistoryError("Malformed OHLC")
     df=df.reset_index(drop=True)
     quality=analyze_quality(df,timeframe=timeframe,market="crypto",continuous=True)
-    incomplete=bool(failures) or quality["estimated_missing_candles"]>0 or quality["irregular_intervals"]>0
+    boundary_complete = df.timestamp.iloc[0] == first_close and df.timestamp.iloc[-1] == last_close
+    incomplete=not boundary_complete or bool(failures) or quality["estimated_missing_candles"]>0 or quality["irregular_intervals"]>0
     report={"schema_version":"0.5.0","symbol":symbol,"market":"crypto","timeframe":timeframe,
        "target_start_utc":a.isoformat(),"target_end_utc":b.isoformat(),
        "actual_start_utc":df.timestamp.iloc[0].isoformat(),
        "actual_end_utc":df.timestamp.iloc[-1].isoformat(),
-       "archive_months_requested":len(jobs),"archive_months_verified":len(provenance),
+       "expected_first_close_utc":first_close.isoformat(),"expected_last_close_utc":last_close.isoformat(),
+       "boundary_complete":bool(boundary_complete),"archive_months_requested":len(jobs),"archive_months_verified":len(provenance),
        "archive_failures":failures,"archive_provenance":provenance,"bars":len(df),
        "dataset_sha256":dataset_sha256(df),"quality":quality,
        "data_integrity":"INCOMPLETE" if incomplete else "PRELIMINARY_PASS",
