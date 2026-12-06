@@ -18,6 +18,21 @@ jobs:
         with:
           python-version: '3.11'
       - run: pip install 'pandas<3' numpy matplotlib numba scipy
+      - name: Record audit provenance
+        run: |
+          set -eu
+          mkdir -p /tmp/global_audit_v4
+          {
+            echo "event_sha=${GITHUB_SHA}"
+            echo "checked_out_sha=$(git rev-parse HEAD)"
+            echo "audit_script_sha256=$(sha256sum research/xauusd/global_statistical_audit_v4.py | cut -d' ' -f1)"
+            echo "workflow_sha256=$(sha256sum .github/workflows/xauusd-global-audit-v4.yml | cut -d' ' -f1)"
+            echo "stage1_source_sha=0807e1e0a00db62360c29634042c23da399dc1f6"
+            echo "dataset_2004_2009_sha=32b5ac79774680797215267ac807d3884b05deb8"
+            echo "dataset_2010_2014_sha=627b3b5adef8d8aa70d876c046b7bcc03ea60841"
+            echo "dataset_2015_2019_sha=654002e81dc1ada541d1f20d4964d831d08843ee"
+            echo "dataset_2020_2025_sha=b2cfdc571ffac9eff9f2132ea6946da559d29af2"
+          } > /tmp/global_audit_v4/provenance.txt
       - name: Fetch pinned public archives
         run: |
           set -eu
