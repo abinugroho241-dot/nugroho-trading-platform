@@ -46,6 +46,14 @@ class ExecutionTests(unittest.TestCase):
             b=self.bars([(100,100,100,100)]*2)
             with self.subTest(spread=spread), self.assertRaises(ValueError):
                 simulate(b,pd.Series([1,0]),spread_bps=spread)
+        b=self.bars([(100,100,100,100)]*2)
+        with self.assertRaises(ValueError):
+            simulate(b,pd.Series([1,0]),fee_bps=6000)
+    def test_risk_sizing_counts_entry_and_exit_costs(self):
+        b=self.bars([(100,100,100,100)]*3)
+        base=simulate(b,pd.Series([1,0,0]),fee_bps=0,slippage_bps=0)
+        costly=simulate(b,pd.Series([1,0,0]),fee_bps=100,slippage_bps=50,spread_bps=100)
+        self.assertLess(costly["trades"][0]["quantity"],base["trades"][0]["quantity"])
     def test_midpoint_spread_moves_long_stop_trigger_and_fill(self):
         rows=[(100,100,100,100),(100,100,98.14,99)]
         r=self.run_case(rows,[1,1],spread_bps=20,stop_fraction=.02,take_fraction=.9)

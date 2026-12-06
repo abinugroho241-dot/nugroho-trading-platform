@@ -9,7 +9,10 @@ def run_backtest(bars, targets, *, capital=10000.0, fee_bps=10.0,
     """
     if not all(math.isfinite(x) for x in (capital, fee_bps, slippage_bps, spread_bps, periods_per_year)):
         raise ValueError("Nonfinite parameters")
-    if capital <= 0 or not 0 <= fee_bps < 10000 or not 0 <= slippage_bps < 10000 or not 0 <= spread_bps < 10000 or periods_per_year <= 0:
+    roundtrip_cost_bps=2*(fee_bps+slippage_bps)+spread_bps
+    if (capital <= 0 or not 0 <= fee_bps < 10000
+            or not 0 <= slippage_bps < 10000 or not 0 <= spread_bps < 10000
+            or roundtrip_cost_bps>=10000 or periods_per_year <= 0):
         raise ValueError("Invalid parameters")
     if bars.empty or not bars.index.equals(targets.index) or not targets.isin([0, 1]).all():
         raise ValueError("Invalid or misaligned targets")

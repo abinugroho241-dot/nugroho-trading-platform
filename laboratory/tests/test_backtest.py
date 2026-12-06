@@ -27,6 +27,8 @@ class BacktestTests(unittest.TestCase):
     def test_invalid_spread_rejected(self):
         with self.assertRaises(ValueError):
             run_backtest(self.bars, self.targets, spread_bps=10000)
+        with self.assertRaises(ValueError):
+            run_backtest(self.bars,self.targets,fee_bps=6000)
 
     def test_misaligned(self):
         with self.assertRaises(ValueError):
