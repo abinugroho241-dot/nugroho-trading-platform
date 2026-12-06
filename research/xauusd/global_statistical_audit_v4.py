@@ -47,10 +47,15 @@ rng_mc=np.random.default_rng(20261206)
 @njit
 def mc_replay(js,ends,gross,sl,cost,ix,diag):
  eq=250.;peak=eq;dd=0.;blocked=0;last=-1
+ previous=-1
  for k in ix:
+  if k<=previous:last=-1
+  previous=k
+  if js[k]<=last:continue
   oz=min(int(max(eq,0)*.01/(sl+cost)),int(max(eq,0)*100/o[js[k]]))
   if diag:oz=max(eq,0)*.01/(sl+cost)
   if oz<=0:blocked+=1;continue
+  last=ends[k]
   eq+=(gross[k]-cost)*oz;peak=max(peak,eq);dd=max(dd,1-eq/peak)
  return eq,dd,blocked
 
@@ -61,9 +66,7 @@ def collect(name,js,ends,gross,mask,sl,cost,diag=False):
   t=pd.Series(v[:,1]/(v[:,2]-v[:,1]),index=d.index[v[:,0].astype(int)].normalize())
   x=t.groupby(level=0).apply(lambda q:np.prod(1+q)-1).reindex(days,fill_value=0).to_numpy()
  names.append(name);columns.append(x)
- ids=[];last=-1
- for j in np.flatnonzero(mask&(js>=bounds[2016])&(ends<bounds[2023])):
-  if js[j]>last:ids.append(j);last=ends[j]
+ ids=list(np.flatnonzero(mask&(js>=bounds[2016])&(ends<bounds[2023])))
  ids=np.asarray(ids,dtype=np.int64)
  row=dict(name=name,diagnostic=diag,trades=b[0],blocked=b[6],net=b[2]-250,opportunities=len(ids),all_opportunities=int(np.count_nonzero(mask&(js>=bounds[2016])&(ends<bounds[2023]))),wins=b[1],pf=b[4]/b[5] if b[5]>0 else np.nan,closed_dd=b[3],min_risk_capital=100*(sl+cost))
  if len(ids) and not diag:
@@ -388,3 +391,17 @@ q.to_csv(out/'global_diagnostics.csv',index=False)
 import json
 (out/'audit_gate.json').write_text(json.dumps(dict(screen_pass=int(q.screen_pass.sum()),configurations=len(q),audit_complete=False,blockers=['stage1 exact reproduction not established','broker bid/ask and margin unverified','independent holdout unverified','legacy MC prefilters overlap; not certification','intratrade drawdown absent','walk-forward and parameter stability not certified'],dsr_method='HAC delta-method approximation; reference uses all searched paths'),indent=2))
 print('V4_SCREEN_PASS',int(q.screen_pass.sum()),flush=True)
+
+import re
+groups={}
+for j,name in enumerate(names):
+ match=re.match(r'(.+_M\d+_-?1_)([\d.]+)_([\d.]+)(_.+)',name)
+ if match:
+  a,sl,rr,b=match.groups();groups.setdefault((a,b),[]).append((j,float(sl),float(rr)))
+st=[]
+for group in groups.values():
+ for j,sl,rr in group:
+  near=[i for i,x,y in group if (abs(x-sl)==.5 and y==rr) or (x==sl and y!=rr)]
+  if near:st.append((names[j],len(near),float(np.mean(q.net.iloc[near]>0)),float(q.net.iloc[near].median())))
+pd.DataFrame(st,columns=['name','neighbors','positive_fraction','median_net']).to_csv(out/'parameter_neighbors.csv',index=False)
+print('NEIGHBOR_ROWS',len(st),flush=True)
