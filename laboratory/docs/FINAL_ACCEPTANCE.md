@@ -39,6 +39,6 @@ These are documentation findings, not successful dataset ingestion or legal clea
 
 ## 2026-12-06 strict V1.0 gate audit
 
-See [V1.0_GATE_MATRIX.md](V1.0_GATE_MATRIX.md) for the complete 20-criterion assessment against latest reviewed branch HEAD `1c7f53df15b41c2b7fe46be545593b199f1d5867`, current CI run IDs, the V4 source pin limitation, and remaining blockers.
+See [V1.0_GATE_MATRIX.md](V1.0_GATE_MATRIX.md) for the complete 20-criterion assessment against latest reviewed branch HEAD `b97bd1bbff04594059d575fa625ed0c4861e43e7`, current CI run IDs, the V4 source pin limitation, and remaining blockers.
 
-At latest reviewed branch HEAD `1c7f53df15b41c2b7fe46be545593b199f1d5867`, the strict score is **9/20 fully verified (45%)**, 10 partial, 1 blocked. Laboratory CI run `47613666576` and web CI run `47613666549` both passed. The corrected XAUUSD V4 workflow rerun `47613662781` is still in progress. The free XAU/USD M1 source candidate from 2005 is not ingested because its documented license terms remain unclear. This is not a release candidate; V1.0 remains **HOLD**.
+At latest reviewed branch HEAD `b97bd1bbff04594059d575fa625ed0c4861e43e7`, the strict score is **10/20 fully verified (50%)**, 9 partial, 1 blocked. Laboratory CI run `47615889291` and web CI run `47615889292` both passed. The corrected XAUUSD V4 workflow rerun `47613662781` is still in progress. The free XAU/USD M1 source candidate from 2005 is not ingested because its documented license terms remain unclear. This is not a release candidate; V1.0 remains **HOLD**.

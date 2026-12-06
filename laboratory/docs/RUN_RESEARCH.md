@@ -12,6 +12,36 @@ Example experiment.json (replace data path and metadata with verified source inf
 
 CSV requires timestamp (explicit timezone, completed bar), open, high, low, close; volume is optional. Baseline output: report.json, report.html (open locally), equity.csv.
 
+Baseline reports now include an OOS ranking by mean independent-fold net profit. If `buy_and_hold` is included in `experiments`, the report also contains fold-paired deltas against that baseline. The ranking is descriptive OOS evidence, not a strategy selection guarantee.
+
+For a controlled ablation, call the Python API and provide a baseline target generator plus one or more variants. All variants are evaluated on the same chronological folds; each generator receives only the data through that fold's OOS end:
+
+```python
+import pandas as pd
+from trading_lab.pipeline import research
+
+def momentum_targets(bars):
+    return (bars.close > bars.close.shift(20)).astype(int)
+
+def trend_filtered_momentum(bars):
+    trend = bars.close > bars.close.rolling(50, min_periods=50).mean()
+    return ((bars.close > bars.close.shift(20)) & trend).astype(int)
+
+report = research(
+    bars,
+    {"momentum": {"lookback": [20]}, "buy_and_hold": {}},
+    train_size=500,
+    test_size=100,
+    ablation_baseline="momentum_without_filter",
+    ablation_variants={
+        "momentum_without_filter": momentum_targets,
+        "momentum_with_trend_filter": trend_filtered_momentum,
+    },
+)
+```
+
+The `ablation` result reports paired fold metrics and deltas. Review each target generator for causal feature construction before interpreting results. Ablation folds also reset capital and do not represent one continuous portfolio.
+
 For advanced mode set "mode":"advanced" and replace research with {"strategy":"momentum","grid":{"lookback":[2,5]},"train_size":30,"test_size":15,"direction":"long"}. Advanced output: report.json, summary.json, report.html and equity.csv. Bootstrap and tail risk are omitted when equity becomes nonpositive or returns are invalid.
 
 Independent folds reset capital; do not interpret them as a continuous portfolio. Coverage endpoints do not establish continuity. No broker orders, no forecast guarantees. Advanced short simulation excludes margin, borrow and funding. Historical source verification and browser testing remain separate acceptance tasks.

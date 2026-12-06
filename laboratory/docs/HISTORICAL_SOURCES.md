@@ -32,3 +32,7 @@ HistData's official pages list XAU/USD, offer M1 and tick files organized by pai
 The official FAQ/download pages reviewed do not state an explicit data-use or redistribution license. Public access and a free download are not treated as permission. No files were downloaded or used. Do not mark data rights, actual history coverage, or historical-spread execution as passed until terms are clarified and the downloaded files are audited.
 
 Official pages reviewed: [HistData FAQ](https://www.histdata.com/f-a-q/), [download portal](https://www.histdata.com/download-free-forex-data/), [data specification](https://www.histdata.com/f-a-q/data-files-detailed-specification/).
+
+## Dukascopy historical data — not approved for autonomous ingestion
+
+Dukascopy's published website terms require prior express written consent for automated access/acquisition by bots or data-mining tools; downloads are licensed for personal, non-commercial use. Its separate S3 historical-data guide uses a Requester Pays bucket, so transfer charges may apply. This source is not used by the autonomous pipeline under the current no-permission/no-cost constraints. See [Dukascopy terms](https://www.dukascopy.com/swiss/sk/legal-pages/terms-of-use/) and the [historical data export guide](https://wiki.dukascopy.com/en/development/data-export/).
