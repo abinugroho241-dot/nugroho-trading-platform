@@ -47,6 +47,30 @@ class ExecutionTests(unittest.TestCase):
                         contract={"contract_size":100,"min_lot":.01,"lot_step":.01,"leverage":100})
         self.assertEqual(r["trades"],[])
         self.assertEqual(len(r["equity"]),3)
+    def test_contract_long_stop_out(self):
+        rows=[(100,100,100,100),(100,100,100,100),(100,100,15,80)]
+        r=self.run_case(rows,[1,1,1],capital=1000,risk_fraction=1,
+                        stop_fraction=.9,take_fraction=.9,
+                        contract={"contract_size":1,"min_lot":.01,"lot_step":.01,
+                                  "leverage":1,"stop_out_level_percent":20})
+        self.assertEqual(r["trades"][0]["reason"],"stop_out")
+        self.assertAlmostEqual(r["trades"][0]["exit"],20)
+        self.assertAlmostEqual(r["equity"].iloc[-1],200)
+    def test_contract_short_stop_out(self):
+        rows=[(100,100,100,100),(100,100,100,100),(100,185,100,180)]
+        r=self.run_case(rows,[-1,-1,-1],capital=1000,risk_fraction=1,
+                        stop_fraction=.9,take_fraction=.9,
+                        contract={"contract_size":1,"min_lot":.01,"lot_step":.01,
+                                  "leverage":1,"stop_out_level_percent":20})
+        self.assertEqual(r["trades"][0]["reason"],"stop_out")
+        self.assertAlmostEqual(r["trades"][0]["exit"],180)
+        self.assertAlmostEqual(r["equity"].iloc[-1],200)
+    def test_invalid_stop_out_level_rejected(self):
+        for level in (-1,100,True,float("nan")):
+            contract={"contract_size":100,"min_lot":.01,"lot_step":.01,
+                      "leverage":100,"stop_out_level_percent":level}
+            with self.subTest(level=level), self.assertRaises(ValueError):
+                self.run_case([(100,100,100,100)]*2,[1,1],contract=contract)
     def test_zero_quantity_does_not_leave_phantom_position(self):
         price=1e150
         r=self.run_case([(price,price,price,price)]*3,[1,0,0],capital=1e-320)
