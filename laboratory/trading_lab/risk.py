@@ -1,4 +1,9 @@
-"""Research-only risk calculations; sizing is not an execution guarantee."""
+"""Research-only risk calculations; sizing is not an execution guarantee.
+
+``cost_bps`` is a one-side proportional cost rate applied at both entry and
+stop prices when estimating loss. It is also included once in the exposure
+cap, so callers should pass a per-side rate, not a round-trip total.
+"""
 import math
 import numpy as np
 

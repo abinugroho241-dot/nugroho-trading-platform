@@ -14,12 +14,12 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
              max_exposure=1., stop_fraction=.02, take_fraction=.04,
              fee_bps=10., slippage_bps=5., spread_bps=0., contract=None):
     params=(capital,risk_fraction,max_exposure,stop_fraction,take_fraction,fee_bps,slippage_bps,spread_bps)
-    roundtrip_cost_bps=2*(fee_bps+slippage_bps)+spread_bps
+    per_side_cost_bps=fee_bps+slippage_bps+spread_bps/2
     if (not all(math.isfinite(x) for x in params) or capital<=0
             or not 0<risk_fraction<=1 or not 0<max_exposure<=1
             or not 0<stop_fraction<1 or not 0<take_fraction<1
             or not 0<=fee_bps<10000 or not 0<=slippage_bps<10000
-            or not 0<=spread_bps<10000 or roundtrip_cost_bps>=10000):
+            or not 0<=spread_bps<10000 or per_side_cost_bps>=10000):
         raise ValueError("Invalid parameters")
     if bars.empty or not bars.index.equals(targets.index) or not targets.isin([-1,0,1]).all():
         raise ValueError("Invalid targets")
@@ -94,7 +94,7 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
             take=entry*(1+side*take_fraction)
             if contract is None:
                 qty=position_size(cash,entry,stop,risk_fraction=risk_fraction,
-                                  max_exposure=max_exposure,cost_bps=roundtrip_cost_bps)["quantity"]
+                                  max_exposure=max_exposure,cost_bps=per_side_cost_bps)["quantity"]
             else:
                 sizing=size_trade(cash,entry,stop,
                                   **{key:contract[key] for key in ("contract_size","min_lot","lot_step","leverage")},

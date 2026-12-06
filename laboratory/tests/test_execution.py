@@ -48,7 +48,7 @@ class ExecutionTests(unittest.TestCase):
                 simulate(b,pd.Series([1,0]),spread_bps=spread)
         b=self.bars([(100,100,100,100)]*2)
         with self.assertRaises(ValueError):
-            simulate(b,pd.Series([1,0]),fee_bps=6000)
+            simulate(b,pd.Series([1,0]),fee_bps=9000,slippage_bps=1000)
     def test_risk_sizing_counts_entry_and_exit_costs(self):
         b=self.bars([(100,100,100,100)]*3)
         base=simulate(b,pd.Series([1,0,0]),fee_bps=0,slippage_bps=0)
