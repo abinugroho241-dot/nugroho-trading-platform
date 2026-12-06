@@ -36,3 +36,10 @@ Official pages reviewed: [HistData FAQ](https://www.histdata.com/f-a-q/), [downl
 ## Dukascopy historical data — not approved for autonomous ingestion
 
 Dukascopy's published website terms require prior express written consent for automated access/acquisition by bots or data-mining tools; downloads are licensed for personal, non-commercial use. Its separate S3 historical-data guide uses a Requester Pays bucket, so transfer charges may apply. This source is not used by the autonomous pipeline under the current no-permission/no-cost constraints. See [Dukascopy terms](https://www.dukascopy.com/swiss/sk/legal-pages/terms-of-use/) and the [historical data export guide](https://wiki.dukascopy.com/en/development/data-export/).
+
+
+## World Bank Pink Sheet gold — monthly benchmark only, not ingested (2026-12-06)
+
+The official [Commodity Markets page](https://www.worldbank.org/en/research/commodity-markets) publishes monthly historical workbook downloads, including `CMO-Historical-Data-Monthly.xlsx`. The [World Bank dataset terms](https://www.worldbank.org/ext/en/legal/terms-conditions/datasets) permit free copying, downloading, and sharing under CC BY 4.0 by default, with a stated exception for third-party data that may carry different restrictions; attribution to the Bank and known data providers is required. The [catalog record](https://datacatalog.worldbank.org/search/dataset/0038238/commodity-prices-history-and-projections) identifies the public dataset and CC BY 4.0 license.
+
+This is a monthly USD/troy-ounce gold benchmark, not broker XAUUSD OHLC, intraday ticks, bid/ask quotes, or a tradable execution history. The gold series' source notes must be checked against any third-party restrictions before this workbook is ingested or redistributed. The workbook was not downloaded because those series-level terms have not been established in this audit. It cannot replace the 2006–2025 XAUUSD intraday-history requirement.
