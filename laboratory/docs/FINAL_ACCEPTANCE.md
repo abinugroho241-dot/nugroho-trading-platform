@@ -51,3 +51,8 @@ Code HEAD reviewed: `518ee3040029bf67c9254ac4d2bdc82fa11e4f0b`. The timeframe al
 This narrows the alignment helper's input ambiguity but does not certify end-to-end multi-timeframe strategy synchronization; gate 8 remains Partial. No acceptance gate changed status: 10/20 Pass, 9 Partial, 1 Blocked; release remains HOLD.
 
 Official data-rights review: Dukascopy's Terms of Use limit downloads to personal, non-commercial use and prohibit database construction or automated access without express written consent. HistData's official FAQ lists XAU/USD tick/M1 data, identifies M1 OHLC as bid-based, specifies fixed EST without DST, and gives no warranty. The reviewed pages do not establish sufficient permission for automated storage/redistribution. No data was downloaded. The source/license blocker remains open.
+
+
+## 2026-12-06 follow-up — timeframe integration and execution costs
+
+The latest matrix at code HEAD `cdc923412bb41bbcde00a2fe5e603560d9ad0505` records **11/20 (55%) Pass, 8 Partial, 1 Blocked**. Higher-timeframe confirmation is integrated into walk-forward research with completed UTC bar-close matching, direction agreement, and staleness filtering; local suite 102/102 passed, laboratory CI [47636272265](https://github.com/abinugroho241-dot/nugroho-trading-platform/actions/runs/47636272265) succeeded, and web/API CI [47636272266](https://github.com/abinugroho241-dot/nugroho-trading-platform/actions/runs/47636272266) succeeded. Fixed spread scenario modeling and optional configured stop-out improve execution simulation but do not certify floating historical spread, swap/financing, broker-specific maintenance rules, or a real-account replay. Data-rights and 20-year XAUUSD history remain open blockers; release remains **HOLD**.
