@@ -18,6 +18,15 @@ class StrategyTests(unittest.TestCase):
         self.assertEqual(generate_targets("sma_cross", self.bars, fast=2, slow=4).iloc[:4].tolist(), [0,0,0,1])
         self.assertEqual(generate_targets("momentum", self.bars, lookback=2).iloc[:3].tolist(), [0,0,1])
 
+    def test_short_signals_are_direction_aware(self):
+        falling = self.bars.copy()
+        falling["close"] = self.bars["close"].iloc[::-1].to_numpy()
+        self.assertEqual(generate_targets("sma_cross", falling, fast=2, slow=4, direction="short").iloc[-1], -1)
+        self.assertEqual(generate_targets("momentum", falling, lookback=2, direction="short").iloc[-1], -1)
+        self.assertTrue((generate_targets("buy_and_hold", falling, direction="short") == -1).all())
+        with self.assertRaises(ValueError):
+            generate_targets("momentum", falling, direction="sideways")
+
     def test_integration(self):
         for name in STRATEGIES:
             result = run_backtest(self.bars, generate_targets(name, self.bars))

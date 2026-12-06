@@ -22,7 +22,10 @@ class AdvancedResearchTests(unittest.TestCase):
         b.loc[10:,["open","high","low","close"]]*=2
         self.assertEqual(self.run_case(b)["folds"][0]["params"],self.run_case(self.bars)["folds"][0]["params"])
     def test_short(self):
-        r=self.run_case(self.bars,"short")
-        trades=[t for f in r["folds"] for t in f["trades"]]
-        self.assertTrue(trades)
-        self.assertTrue(all(t["side"]==-1 for t in trades))
+        falling=self.bars.copy()
+        for column in ("open", "high", "low", "close"):
+            falling[column]=self.bars[column].iloc[::-1].to_numpy()
+        r=self.run_case(falling,"short")
+        self.assertTrue(r["folds"])
+        self.assertTrue(all(f["open_side"]==-1 for f in r["folds"]))
+        self.assertFalse(any("Short direction inverts" in x for x in r["limitations"]))

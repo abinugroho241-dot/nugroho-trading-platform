@@ -41,4 +41,4 @@ These are documentation findings, not successful dataset ingestion or legal clea
 
 See [V1.0_GATE_MATRIX.md](V1.0_GATE_MATRIX.md) for the complete 20-criterion assessment against branch HEAD `f4fbf52cd07fb054f1b6d16b3e1f0fbe54463c27`, current CI run IDs, the V4 source pin limitation, and remaining blockers.
 
-Current strict score: **8/20 fully verified (40%)**, 10 partial, 2 blocked. This is not a release candidate; V1.0 remains **HOLD**.
+At audited HEAD `80ff89db641137df7f2eec0698ce89604b167573`, the strict score was **8/20 fully verified (40%)**, 10 partial, 2 blocked. A direction-aware short-signal correction is now in progress; it is not counted until its tests and CI pass. This is not a release candidate; V1.0 remains **HOLD**.
