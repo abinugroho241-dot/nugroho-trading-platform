@@ -38,3 +38,16 @@ def align_completed(lower, higher, columns, *, max_age_minutes):
     l=checked(lower)[["timestamp"]]
     h=checked(higher)[["timestamp",*columns]].rename(columns={"timestamp":"confirmation_timestamp"})
     return pd.merge_asof(l,h,left_on="timestamp",right_on="confirmation_timestamp",direction="backward",tolerance=pd.Timedelta(minutes=float(max_age_minutes)))
+
+def confirm_targets(lower, lower_targets, higher, higher_targets, *, max_age_minutes):
+    """Keep a lower-timeframe signal only when the last completed higher bar agrees."""
+    if (not lower.index.equals(lower_targets.index)
+            or not higher.index.equals(higher_targets.index)
+            or not lower_targets.isin([-1,0,1]).all()
+            or not higher_targets.isin([-1,0,1]).all()):
+        raise ValueError("Targets must be aligned ternary signals")
+    values=higher[["timestamp"]].copy()
+    values["higher_target"]=higher_targets.to_numpy()
+    aligned=align_completed(lower,values,["higher_target"],max_age_minutes=max_age_minutes)
+    confirmed=lower_targets.where(lower_targets.eq(aligned.higher_target),0)
+    return confirmed.astype(int)

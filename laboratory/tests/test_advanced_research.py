@@ -29,3 +29,11 @@ class AdvancedResearchTests(unittest.TestCase):
         self.assertTrue(r["folds"])
         self.assertTrue(all(f["open_side"]==-1 for f in r["folds"]))
         self.assertFalse(any("Short direction inverts" in x for x in r["limitations"]))
+    def test_end_to_end_higher_timeframe_confirmation(self):
+        higher=self.bars.iloc[::5].copy().reset_index(drop=True)
+        r=advanced_research(self.bars,"momentum",{"lookback":[2]},train_size=10,test_size=5,
+            confirmation_bars=higher,confirmation_strategy="momentum",
+            confirmation_params={"lookback":1},confirmation_direction="short",
+            confirmation_max_age_minutes=5*24*60)
+        self.assertIsNotNone(r["confirmation"])
+        self.assertTrue(all(not fold["trades"] for fold in r["folds"]))
