@@ -13,6 +13,7 @@ class AdvancedResearchTests(unittest.TestCase):
     def test_folds(self):
         r=self.run_case(self.bars)
         self.assertEqual(len(r["folds"]),4)
+        self.assertEqual(r["parameter_stability"]["folds"],4)
         for f in r["folds"]:
             self.assertLess(f["train_end"],f["test_start"])
             self.assertEqual(len(f["equity"]),5)

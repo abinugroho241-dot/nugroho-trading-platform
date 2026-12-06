@@ -13,6 +13,7 @@ class ValidationTests(unittest.TestCase):
         r = self.run_folds(self.bars)
         self.assertEqual(len(r["folds"]), 4)
         self.assertEqual(r["unused_tail_bars"], 1)
+        self.assertEqual(r["parameter_stability"]["folds"],4)
         for f in r["folds"]:
             self.assertLess(f["train_end"], f["test_start"])
             self.assertEqual(len(f["oos"]["equity"]), 5)
