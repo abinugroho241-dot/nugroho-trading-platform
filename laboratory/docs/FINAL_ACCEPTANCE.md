@@ -36,3 +36,9 @@ CME official historical archive: https://www.cmegroup.com/market-data/real-time-
 CME schedule API: https://cmegroupclientsite.atlassian.net/wiki/spaces/EPICSANDBOX/pages/457217339 — one year historical schedule, insufficient for the target period.
 FinzData: https://finzdata.com/futures-data — free tier last 12 months, insufficient for 20 years. No account created or data purchased.
 These are documentation findings, not successful dataset ingestion or legal clearance. Do not mark futures, session completeness or data rights as passed. No automatic deletion of missing sessions, no synthetic replacement of negative prices. Python run 47487527620 passed at 7765fa7; web run 47487425140 passed at 590a305. Release remains HOLD.
+
+## 2026-12-06 strict V1.0 gate audit
+
+See [V1.0_GATE_MATRIX.md](V1.0_GATE_MATRIX.md) for the complete 20-criterion assessment against branch HEAD `f4fbf52cd07fb054f1b6d16b3e1f0fbe54463c27`, current CI run IDs, the V4 source pin limitation, and remaining blockers.
+
+Current strict score: **8/20 fully verified (40%)**, 10 partial, 2 blocked. This is not a release candidate; V1.0 remains **HOLD**.
