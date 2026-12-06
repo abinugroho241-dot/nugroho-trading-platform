@@ -73,6 +73,9 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
                 qty=entry_lots*contract["contract_size"]
                 if qty<=0:
                     side=0
+            if qty<=0:
+                side=0
+                qty=0.
             if qty>0:
                 entry_fee=qty*entry*fee
                 cash-=entry_fee
