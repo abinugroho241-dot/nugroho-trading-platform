@@ -47,6 +47,12 @@ class ExecutionTests(unittest.TestCase):
                         contract={"contract_size":100,"min_lot":.01,"lot_step":.01,"leverage":100})
         self.assertEqual(r["trades"],[])
         self.assertEqual(len(r["equity"]),3)
+    def test_zero_quantity_does_not_leave_phantom_position(self):
+        price=1e150
+        r=self.run_case([(price,price,price,price)]*3,[1,0,0],capital=1e-320)
+        self.assertEqual(r["trades"],[])
+        self.assertEqual(r["open_side"],0)
+        self.assertTrue((r["equity"]==1e-320).all())
     def test_incomplete_contract_rejected(self):
         with self.assertRaises(ValueError):
             self.run_case([(100,100,100,100)]*2,[1,0],contract={"contract_size":100})
