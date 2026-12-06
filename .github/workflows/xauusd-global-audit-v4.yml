@@ -9,9 +9,11 @@ permissions:
 jobs:
   baseline:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: 9de7b61dda28a9bfef679a31f40debe88ba00acb
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -31,7 +33,13 @@ jobs:
           fetch 2020-2025 b2cfdc571ffac9eff9f2132ea6946da559d29af2
       - name: Run fixed sweep
         run: python research/xauusd/global_statistical_audit_v4.py
+      - name: Replay original stage one pinned source
+        run: |
+          git show 0807e1e0a00db62360c29634042c23da399dc1f6:research/xauusd/sweep_fixed_2026.py > /tmp/stage1.py || { git fetch --depth=1 origin 0807e1e0a00db62360c29634042c23da399dc1f6; git show FETCH_HEAD:research/xauusd/sweep_fixed_2026.py > /tmp/stage1.py; }
+          python /tmp/stage1.py
       - uses: actions/upload-artifact@v4
         with:
           name: xauusd-global-audit-v4
-          path: /tmp/global_audit_v4/
+          path: |
+            /tmp/global_audit_v4/
+            /tmp/sweep/
