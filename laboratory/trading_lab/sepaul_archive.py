@@ -95,6 +95,7 @@ def ingest_m1_year(year: int, output_dir: Path, *, archive_path: Path | None = N
         "market": "gold",
         "source": ATTRIBUTION,
         "timeframe": "1m",
+        "price_basis": "bid",
     }
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=output_dir.parent) as temporary:

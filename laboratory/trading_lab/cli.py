@@ -9,9 +9,21 @@ from trading_lab.advanced_reporting import normalize_advanced
 from trading_lab.reporting import render_html, export_csv
 
 def run_config(config, output):
+    mode = config.get("mode", "baseline")
+    options = config["research"]
+    basis = config["data"].get("price_basis", "unspecified")
+    if basis in ("bid", "ask", "trade"):
+        spreads = []
+        if mode in ("baseline", "comparison"):
+            spreads.append(options.get("spread_bps", 0))
+        if mode in ("comparison", "advanced_batch"):
+            spreads.append(config.get("execution", {}).get("spread_bps", options.get("spread_bps", 0)))
+        if mode == "advanced":
+            spreads.append((options.get("execution_kwargs") or {}).get("spread_bps", 0))
+        if any(spread != 0 for spread in spreads):
+            raise ValueError("Fixed spread requires midpoint OHLC; use observed bid/ask quotes or zero spread")
     bars, quality = load_ohlcv(config["data_path"], **config["data"])
     output = Path(output)
-    mode = config.get("mode", "baseline")
     if mode == "baseline":
         report = research(bars, config["experiments"], **config["research"])
         report["data_quality"] = quality

@@ -32,3 +32,36 @@ class CliTests(unittest.TestCase):
             self.assertEqual(summary["engine"],"advanced")
             self.assertEqual(len(summary["reports"][0]["bootstrap_by_fold"]),2)
             self.assertTrue(all(x["horizon"]==5 for x in summary["reports"][0]["bootstrap_by_fold"]))
+
+    def test_fixed_spread_rejects_declared_bid_ohlc(self):
+        combos = [
+            {"mode": "baseline", "research": {"spread_bps": 10}},
+            {"mode": "comparison", "research": {"spread_bps": 10},
+             "execution": {"spread_bps": 0}},
+            {"mode": "advanced_batch", "research": {"spread_bps": 0},
+             "execution": {"spread_bps": 10}},
+            {"mode": "advanced", "research": {"execution_kwargs": {"spread_bps": 10}}},
+        ]
+        for config in combos:
+            with self.subTest(mode=config["mode"]):
+                config["data"] = {"price_basis": "bid"}
+                with self.assertRaisesRegex(ValueError, "Fixed spread requires midpoint"):
+                    run_config(config, "unused")
+
+    def test_bid_basis_is_retained_in_zero_spread_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "bars.csv"
+            pd.DataFrame({"timestamp": pd.date_range("2025-01-01", periods=6, tz="UTC"),
+                          "open": 100, "high": 101, "low": 99, "close": 100
+                          }).to_csv(path, index=False)
+            config = {
+                "data_path": str(path),
+                "data": {"as_of": "2025-01-07T00:00:00Z", "symbol": "XAUUSD",
+                         "market": "gold", "source": "fixture", "timeframe": "1d",
+                         "price_basis": "bid"},
+                "experiments": {"buy_and_hold": {}},
+                "research": {"train_size": 4, "test_size": 2, "simulations": 10},
+            }
+            result = run_config(config, root / "out")
+            self.assertEqual(result["data_quality"]["price_basis"], "bid")

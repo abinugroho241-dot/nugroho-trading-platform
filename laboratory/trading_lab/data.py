@@ -50,12 +50,14 @@ def rolling_coverage(start: pd.Timestamp, end: pd.Timestamp, as_of: datetime | s
 
 def load_ohlcv(path: str | Path, *, as_of: datetime | str, symbol: str, market: str,
                source: str, timeframe: str, timezone_name: str = 'UTC',
-               years: int = 20) -> tuple[pd.DataFrame, dict]:
+               years: int = 20, price_basis: str = "unspecified") -> tuple[pd.DataFrame, dict]:
     """Load and strictly validate candles, never rewriting suspicious records.
 
     Source timestamps must be explicit timezone-aware ISO strings or tz-aware datetimes.
     An absent volume column becomes NA, never a fictitious zero.
     """
+    if price_basis not in ("unspecified", "bid", "ask", "midpoint", "trade"):
+        raise DataQualityError("Unsupported OHLC price basis")
     df = _read(path).copy()
     df.columns = [str(x).strip().lower() for x in df.columns]
     if df.columns.duplicated().any():
@@ -121,7 +123,7 @@ def load_ohlcv(path: str | Path, *, as_of: datetime | str, symbol: str, market: 
     limitations.append('Exchange calendar, session gaps, abnormal outliers and source provenance require independent verification')
     report = {'symbol': symbol, 'market': market, 'source': source,
               'timeframe': timeframe, 'source_timezone': timezone_name,
-              'timestamp_semantics': 'bar_close_utc', 'rows': len(df),
+              'timestamp_semantics': 'bar_close_utc', 'price_basis': price_basis, 'rows': len(df),
               'duplicates': 0, 'missing_volume': int(df.volume.isna().sum()),
               'limitations': limitations, **span}
     columns = ['timestamp','open','high','low','close','volume']
