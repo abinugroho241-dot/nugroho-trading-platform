@@ -6,7 +6,7 @@ from trading_lab.risk import historical_tail_risk
 from trading_lab.evaluation import rank_oos_reports, compare_oos_to_baseline, ablation_study
 
 def research(bars, experiments, *, train_size, test_size, capital=10000.,
-             fee_bps=10., slippage_bps=5., periods_per_year=365,
+             fee_bps=10., slippage_bps=5., spread_bps=0., periods_per_year=365,
              simulations=1000, seed=42, ablation_variants=None,
              ablation_baseline=None, ablation_metric="net_profit"):
     if not experiments:
@@ -16,7 +16,8 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
         result = walk_forward(bars, name, grid, train_size=train_size,
                               test_size=test_size, objective="net_profit",
                               backtest_kwargs=dict(capital=capital, fee_bps=fee_bps,
-                                  slippage_bps=slippage_bps, periods_per_year=periods_per_year))
+                                  slippage_bps=slippage_bps, spread_bps=spread_bps,
+                                  periods_per_year=periods_per_year))
         folds, fold_returns = [], []
         for fold in result["folds"]:
             row = {k:v for k,v in fold.items() if k != "oos"}
@@ -44,7 +45,8 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
         ablation = ablation_study(bars, ablation_variants, baseline=ablation_baseline,
                                   train_size=train_size, test_size=test_size, metric=ablation_metric,
                                   backtest_kwargs=dict(capital=capital, fee_bps=fee_bps,
-                                      slippage_bps=slippage_bps, periods_per_year=periods_per_year))
+                                      slippage_bps=slippage_bps, spread_bps=spread_bps,
+                                      periods_per_year=periods_per_year))
     baseline = next((r["strategy"] for r in reports if r["strategy"] == "buy_and_hold"), None)
     return {"scope":"research_only_independent_flat_start_oos",
             "engine":"baseline_long_flat","reports":reports,
@@ -52,7 +54,8 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
             "baseline_comparison":compare_oos_to_baseline(reports, baseline=baseline) if baseline else None,
             "ablation":ablation,
             "assumptions":{"capital_per_fold":capital,"fee_bps":fee_bps,
-                           "slippage_bps":slippage_bps,"periods_per_year":periods_per_year,
+                           "slippage_bps":slippage_bps,"spread_bps":spread_bps,
+                           "periods_per_year":periods_per_year,
                            "train_size":train_size,"test_size":test_size},
             "limitations":["Independent folds are not a continuous execution history",
                            "Bootstrap is not a forecast","Repeated OOS comparisons may overfit",

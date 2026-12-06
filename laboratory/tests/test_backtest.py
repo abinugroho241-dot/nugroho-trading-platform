@@ -18,6 +18,16 @@ class BacktestTests(unittest.TestCase):
         r = run_backtest(self.bars, self.targets, capital=100, fee_bps=100, slippage_bps=100)
         self.assertAlmostEqual(r["equity"].iloc[-1], 150 * (0.99 / 1.01)**2)
 
+    def test_spread_costs_entry_exit_and_liquidation_mark(self):
+        r = run_backtest(self.bars, self.targets, capital=100, fee_bps=0,
+                         slippage_bps=0, spread_bps=20)
+        self.assertLess(r["equity"].iloc[-1], 150)
+        self.assertAlmostEqual(r["equity"].iloc[1], 100 * (25 / 20.02) * .999)
+
+    def test_invalid_spread_rejected(self):
+        with self.assertRaises(ValueError):
+            run_backtest(self.bars, self.targets, spread_bps=10000)
+
     def test_misaligned(self):
         with self.assertRaises(ValueError):
             run_backtest(self.bars, pd.Series([1, 0]))

@@ -31,6 +31,21 @@ class ExecutionTests(unittest.TestCase):
         t=r["trades"][0]
         self.assertAlmostEqual(r["net_profit"],-t["quantity"]*.2)
         self.assertAlmostEqual(t["pnl"],r["net_profit"])
+    def test_spread_charged_on_both_sides_and_marked_to_liquidation(self):
+        b=self.bars([(100,100,100,100)]*3)
+        r=simulate(b,pd.Series([1,0,0]),fee_bps=0,slippage_bps=0,spread_bps=20)
+        t=r["trades"][0]
+        self.assertAlmostEqual(t["entry"],100.1)
+        self.assertAlmostEqual(t["exit"],99.9)
+        self.assertAlmostEqual(r["net_profit"],-t["quantity"]*.2)
+        short=simulate(b,pd.Series([-1,0,0]),fee_bps=0,slippage_bps=0,spread_bps=20)
+        self.assertAlmostEqual(short["trades"][0]["entry"],99.9)
+        self.assertAlmostEqual(short["trades"][0]["exit"],100.1)
+    def test_invalid_spread_rejected(self):
+        for spread in (-1,10000,float("inf")):
+            b=self.bars([(100,100,100,100)]*2)
+            with self.subTest(spread=spread), self.assertRaises(ValueError):
+                simulate(b,pd.Series([1,0]),spread_bps=spread)
     def test_contract_size_and_margin_cap(self):
         r=self.run_case([(100,100,100,100)]*3,[1,0,0],capital=1000,
                         risk_fraction=.5,stop_fraction=.02,

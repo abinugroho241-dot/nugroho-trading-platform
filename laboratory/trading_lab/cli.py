@@ -19,7 +19,7 @@ def run_config(config, output):
                      "report.html": render_html(report), "equity.csv": export_csv(report)}
     elif mode in ("comparison", "advanced_batch"):
         opts = config["research"]
-        execution = {k:opts[k] for k in ("capital","fee_bps","slippage_bps")}
+        execution = {k:opts[k] for k in ("capital","fee_bps","slippage_bps","spread_bps") if k in opts}
         execution.update(config.get("execution", {}))
         reports = []
         if mode == "comparison":

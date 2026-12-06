@@ -1,7 +1,9 @@
 """Independent research simulator; no broker connectivity.
-Signals at close execute next open. Stops take precedence over targets
-when both are touched intrabar; gaps fill at open. No margin liquidation,
-borrow, funding, liquidity or partial fills are modeled.
+OHLC is treated as midpoint input when spread_bps is nonzero. Signals at
+close execute next open. Stops take precedence over targets when both are
+touched intrabar; gaps fill at open. Configured stop-out is an OHLC estimate,
+not an intrabar broker sequence. Borrow, funding, liquidity and partial fills
+are not modeled.
 """
 import math
 import pandas as pd
@@ -10,9 +12,9 @@ from trading_lab.xau_contract import size_trade
 
 def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
              max_exposure=1., stop_fraction=.02, take_fraction=.04,
-             fee_bps=10., slippage_bps=5., contract=None):
-    params=(capital,risk_fraction,max_exposure,stop_fraction,take_fraction,fee_bps,slippage_bps)
-    if not all(math.isfinite(x) for x in params) or capital<=0 or not 0<risk_fraction<=1 or not 0<max_exposure<=1 or not 0<stop_fraction<1 or not 0<take_fraction<1 or not 0<=fee_bps<10000 or not 0<=slippage_bps<10000:
+             fee_bps=10., slippage_bps=5., spread_bps=0., contract=None):
+    params=(capital,risk_fraction,max_exposure,stop_fraction,take_fraction,fee_bps,slippage_bps,spread_bps)
+    if not all(math.isfinite(x) for x in params) or capital<=0 or not 0<risk_fraction<=1 or not 0<max_exposure<=1 or not 0<stop_fraction<1 or not 0<take_fraction<1 or not 0<=fee_bps<10000 or not 0<=slippage_bps<10000 or not 0<=spread_bps<10000:
         raise ValueError("Invalid parameters")
     if bars.empty or not bars.index.equals(targets.index) or not targets.isin([-1,0,1]).all():
         raise ValueError("Invalid targets")
@@ -22,7 +24,7 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
     for o,h,l,c in bars[['open','high','low','close']].itertuples(index=False,name=None):
         if not all(math.isfinite(x) and x>0 for x in (o,h,l,c)) or h<max(o,c) or l>min(o,c):
             raise ValueError("Invalid OHLC")
-    fee,slip=fee_bps/10000,slippage_bps/10000
+    fee,slip,half_spread=fee_bps/10000,slippage_bps/10000,spread_bps/20000
     if contract is not None:
         required={"contract_size","min_lot","lot_step","leverage"}
         optional={"stop_out_level_percent"}
@@ -42,7 +44,7 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
     equity=[]
     def exit_trade(raw,reason,timestamp):
         nonlocal cash,side,qty,entry_lots,margin_required
-        price=raw*(1-side*slip)
+        price=raw*(1-side*(slip+half_spread))
         pnl=side*qty*(price-entry)-qty*price*fee
         cash+=pnl
         trades.append(dict(side=side,quantity=qty,lots=entry_lots if contract else None,
@@ -69,17 +71,17 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
         exited=bool(trades and trades[-1]["timestamp"]==str(ts.iloc[i]))
         if not side and target and cash>0 and not exited:
             side=target
-            entry=b.open*(1+side*slip)
+            entry=b.open*(1+side*(slip+half_spread))
             stop=entry*(1-side*stop_fraction)
             take=entry*(1+side*take_fraction)
             if contract is None:
                 qty=position_size(cash,entry,stop,risk_fraction=risk_fraction,
-                                  max_exposure=max_exposure,cost_bps=fee_bps+slippage_bps if fee_bps+slippage_bps<10000 else 9999)["quantity"]
+                                  max_exposure=max_exposure,cost_bps=fee_bps+slippage_bps+spread_bps if fee_bps+slippage_bps+spread_bps<10000 else 9999)["quantity"]
             else:
                 sizing=size_trade(cash,entry,stop,
                                   **{key:contract[key] for key in ("contract_size","min_lot","lot_step","leverage")},
                                   risk_fraction=risk_fraction,
-                                  roundtrip_cost_per_oz=entry*2*(fee+slip))
+                                  roundtrip_cost_per_oz=entry*(2*(fee+slip)+2*half_spread))
                 entry_lots=sizing["lots"]
                 margin_required=sizing.get("margin",0.)
                 qty=entry_lots*contract["contract_size"]
@@ -111,7 +113,8 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
                 exit_trade(trigger,"stop_out",ts.iloc[i])
             elif take_hit:
                 exit_trade(take,"take",ts.iloc[i])
-        equity.append(cash+side*qty*(b.close-entry))
+        liquidation_close=b.close*(1-side*half_spread) if side else b.close
+        equity.append(cash+side*qty*(liquidation_close-entry))
     curve=pd.Series(equity,index=ts,name="equity")
     return {"equity":curve,"trades":trades,"open_side":side,
             "net_profit":float(curve.iloc[-1]-capital),
