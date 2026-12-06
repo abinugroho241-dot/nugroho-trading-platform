@@ -20,6 +20,12 @@ class TestContract(unittest.TestCase):
         r=size_trade(250,2500,2450,**kwargs)
         self.assertEqual(r["lots"],.02)
 
+    def test_hfm_premium_volume_caps(self):
+        r=size_trade(250000,2500,2499.9,contract_size=100,min_lot=.01,
+                     lot_step=.01,leverage=2000,max_lot=100,volume_limit=200,
+                     risk_fraction=1)
+        self.assertEqual(r["lots"],100)
+
     def test_volume_limit_below_minimum_lot_is_invalid(self):
         with self.assertRaises(ValueError):
             size_trade(1000,2500,2498,contract_size=100,min_lot=.01,lot_step=.01,
