@@ -1,0 +1,579 @@
+{
+  "data_quality": {
+    "symbol": "XAUUSD",
+    "market": "gold",
+    "source": "Mikael Bradford S. R. Sepaul, Sepaul Research Empirical Market Datasets (2026)",
+    "timeframe": "1m",
+    "source_timezone": "UTC",
+    "timestamp_semantics": "bar_close_utc",
+    "price_basis": "bid",
+    "rows": 353132,
+    "duplicates": 0,
+    "missing_volume": 0,
+    "limitations": [
+      "20-year coverage unavailable; actual window shorter",
+      "Exchange calendar, session gaps, abnormal outliers and source provenance require independent verification"
+    ],
+    "target_start_utc": "2006-01-01T00:00:00+00:00",
+    "target_end_utc": "2026-01-01T00:00:00+00:00",
+    "twenty_year_data": "NOT AVAILABLE",
+    "actual_start_utc": "2025-01-01T23:06:00+00:00",
+    "actual_end_utc": "2025-12-31T21:58:00+00:00",
+    "note": "Endpoint coverage alone does not prove continuity or market-session completeness."
+  },
+  "selection_audit": {
+    "method": "centered_circular_block_bootstrap_max_mean",
+    "baseline": "buy_and_hold",
+    "folds": 15,
+    "block_size": 3,
+    "simulations": 1999,
+    "seed": 42,
+    "scope": "conditional_on_submitted_strategy_family_and_walk_forward_folds",
+    "status": "evaluated",
+    "family_size": 2,
+    "family_p_value": 1.0,
+    "comparisons": [
+      {
+        "strategy": "momentum",
+        "mean_paired_oos_profit_delta": -94.4898491559993,
+        "max_statistic_adjusted_p": 1.0
+      },
+      {
+        "strategy": "sma_cross",
+        "mean_paired_oos_profit_delta": -72.21836546152362,
+        "max_statistic_adjusted_p": 1.0
+      }
+    ],
+    "limitations": [
+      "Block size and candidate family must be fixed before evaluation.",
+      "Inference is approximate and depends on representative folds and local serial dependence.",
+      "Does not correct for omitted strategy families, repeated research, or holdout reuse."
+    ]
+  },
+  "ranking": [
+    {
+      "strategy": "buy_and_hold",
+      "metric": "net_profit",
+      "mean_oos": 2.5282426867596173,
+      "folds": 15,
+      "profitable_folds": 13,
+      "rank": 1
+    },
+    {
+      "strategy": "sma_cross",
+      "metric": "net_profit",
+      "mean_oos": -69.69012277476399,
+      "folds": 15,
+      "profitable_folds": 0,
+      "rank": 2
+    },
+    {
+      "strategy": "momentum",
+      "metric": "net_profit",
+      "mean_oos": -91.96160646923968,
+      "folds": 15,
+      "profitable_folds": 0,
+      "rank": 3
+    }
+  ],
+  "assumptions": {
+    "capital_per_fold": 100,
+    "fee_bps": 10,
+    "slippage_bps": 5,
+    "spread_bps": 0,
+    "periods_per_year": 365,
+    "train_size": 50000,
+    "test_size": 20000
+  },
+  "input_csv_sha256": "13174c40f72a78f2938164bc346c76365a9508cc319801daff7a3edd7150bf7f",
+  "archive_sha256": "ef24df726a5bf132f2e481bbb2b68a0a2fc446399a4129607ada50f1252dc2c8",
+  "status": "exploratory_bid_only_scenario",
+  "strategy_folds": {
+    "buy_and_hold": [
+      {
+        "train_end": "2025-02-21 13:53:00+00:00",
+        "test_start": "2025-02-21 13:54:00+00:00",
+        "test_end": "2025-03-14 02:10:00+00:00",
+        "parameters": {},
+        "net_profit": 1.7278860550151194,
+        "max_drawdown": 0.04142980090420589,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-03-14 02:10:00+00:00",
+        "test_start": "2025-03-14 02:11:00+00:00",
+        "test_end": "2025-04-03 14:29:00+00:00",
+        "parameters": {},
+        "net_profit": 4.4089168293328385,
+        "max_drawdown": 0.03480026077306897,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-04-03 14:29:00+00:00",
+        "test_start": "2025-04-03 14:30:00+00:00",
+        "test_end": "2025-04-25 04:36:00+00:00",
+        "parameters": {},
+        "net_profit": 6.114545891066129,
+        "max_drawdown": 0.0673710699589889,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-04-25 04:36:00+00:00",
+        "test_start": "2025-04-25 04:37:00+00:00",
+        "test_end": "2025-05-15 16:59:00+00:00",
+        "parameters": {},
+        "net_profit": -3.1159453247226594,
+        "max_drawdown": 0.09109854417945451,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-05-15 16:59:00+00:00",
+        "test_start": "2025-05-15 17:00:00+00:00",
+        "test_end": "2025-06-05 09:03:00+00:00",
+        "parameters": {},
+        "net_profit": 4.642559084093193,
+        "max_drawdown": 0.03521612175217237,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-06-05 09:03:00+00:00",
+        "test_start": "2025-06-05 09:04:00+00:00",
+        "test_end": "2025-06-26 02:14:00+00:00",
+        "parameters": {},
+        "net_profit": -1.50714387968587,
+        "max_drawdown": 0.04465197169724666,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-06-26 02:14:00+00:00",
+        "test_start": "2025-06-26 02:15:00+00:00",
+        "test_end": "2025-07-16 18:52:00+00:00",
+        "parameters": {},
+        "net_profit": 0.4605681228237586,
+        "max_drawdown": 0.030104751892572557,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-07-16 18:52:00+00:00",
+        "test_start": "2025-07-16 18:53:00+00:00",
+        "test_end": "2025-08-06 08:21:00+00:00",
+        "parameters": {},
+        "net_profit": 0.28276190927864775,
+        "max_drawdown": 0.04905448733799045,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-08-06 08:21:00+00:00",
+        "test_start": "2025-08-06 08:22:00+00:00",
+        "test_end": "2025-08-26 20:46:00+00:00",
+        "parameters": {},
+        "net_profit": 0.5605795181569704,
+        "max_drawdown": 0.027694628136899047,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-08-26 20:46:00+00:00",
+        "test_start": "2025-08-26 20:47:00+00:00",
+        "test_end": "2025-09-16 12:58:00+00:00",
+        "parameters": {},
+        "net_profit": 8.627397420415662,
+        "max_drawdown": 0.018283366753068964,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-09-16 12:58:00+00:00",
+        "test_start": "2025-09-16 12:59:00+00:00",
+        "test_end": "2025-10-07 02:27:00+00:00",
+        "parameters": {},
+        "net_profit": 7.271082840594559,
+        "max_drawdown": 0.02032619611223563,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-10-07 02:27:00+00:00",
+        "test_start": "2025-10-07 02:28:00+00:00",
+        "test_end": "2025-10-27 14:52:00+00:00",
+        "parameters": {},
+        "net_profit": 0.5697789081568629,
+        "max_drawdown": 0.09014829050356865,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-10-27 14:52:00+00:00",
+        "test_start": "2025-10-27 14:53:00+00:00",
+        "test_end": "2025-11-17 04:56:00+00:00",
+        "parameters": {},
+        "net_profit": 2.165944704168382,
+        "max_drawdown": 0.049265640417974876,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-11-17 04:56:00+00:00",
+        "test_start": "2025-11-17 04:57:00+00:00",
+        "test_end": "2025-12-07 23:51:00+00:00",
+        "parameters": {},
+        "net_profit": 2.8138128550593677,
+        "max_drawdown": 0.02632856992482846,
+        "closed_trades": 0
+      },
+      {
+        "train_end": "2025-12-07 23:51:00+00:00",
+        "test_start": "2025-12-07 23:52:00+00:00",
+        "test_end": "2025-12-29 15:39:00+00:00",
+        "parameters": {},
+        "net_profit": 2.900895367641297,
+        "max_drawdown": 0.05219117796394457,
+        "closed_trades": 0
+      }
+    ],
+    "momentum": [
+      {
+        "train_end": "2025-02-21 13:53:00+00:00",
+        "test_start": "2025-02-21 13:54:00+00:00",
+        "test_end": "2025-03-14 02:10:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -91.77209555532542,
+        "max_drawdown": 0.9177606646396304,
+        "closed_trades": 839
+      },
+      {
+        "train_end": "2025-03-14 02:10:00+00:00",
+        "test_start": "2025-03-14 02:11:00+00:00",
+        "test_end": "2025-04-03 14:29:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -91.02068830493207,
+        "max_drawdown": 0.9116709687362512,
+        "closed_trades": 818
+      },
+      {
+        "train_end": "2025-04-03 14:29:00+00:00",
+        "test_start": "2025-04-03 14:30:00+00:00",
+        "test_end": "2025-04-25 04:36:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -90.03219370792539,
+        "max_drawdown": 0.9004970717034524,
+        "closed_trades": 799
+      },
+      {
+        "train_end": "2025-04-25 04:36:00+00:00",
+        "test_start": "2025-04-25 04:37:00+00:00",
+        "test_end": "2025-05-15 16:59:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.58244196930667,
+        "max_drawdown": 0.9258604327781559,
+        "closed_trades": 870
+      },
+      {
+        "train_end": "2025-05-15 16:59:00+00:00",
+        "test_start": "2025-05-15 17:00:00+00:00",
+        "test_end": "2025-06-05 09:03:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.48024153128478,
+        "max_drawdown": 0.9249374620232911,
+        "closed_trades": 874
+      },
+      {
+        "train_end": "2025-06-05 09:03:00+00:00",
+        "test_start": "2025-06-05 09:04:00+00:00",
+        "test_end": "2025-06-26 02:14:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -91.87582658609753,
+        "max_drawdown": 0.9192328437728553,
+        "closed_trades": 840
+      },
+      {
+        "train_end": "2025-06-26 02:14:00+00:00",
+        "test_start": "2025-06-26 02:15:00+00:00",
+        "test_end": "2025-07-16 18:52:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.2232005288342,
+        "max_drawdown": 0.922232005288342,
+        "closed_trades": 856
+      },
+      {
+        "train_end": "2025-07-16 18:52:00+00:00",
+        "test_start": "2025-07-16 18:53:00+00:00",
+        "test_end": "2025-08-06 08:21:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.5767717451475,
+        "max_drawdown": 0.9257677174514749,
+        "closed_trades": 874
+      },
+      {
+        "train_end": "2025-08-06 08:21:00+00:00",
+        "test_start": "2025-08-06 08:22:00+00:00",
+        "test_end": "2025-08-26 20:46:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.39851897165744,
+        "max_drawdown": 0.9239851897165743,
+        "closed_trades": 856
+      },
+      {
+        "train_end": "2025-08-26 20:46:00+00:00",
+        "test_start": "2025-08-26 20:47:00+00:00",
+        "test_end": "2025-09-16 12:58:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -91.31471574211797,
+        "max_drawdown": 0.9131471574211797,
+        "closed_trades": 833
+      },
+      {
+        "train_end": "2025-09-16 12:58:00+00:00",
+        "test_start": "2025-09-16 12:59:00+00:00",
+        "test_end": "2025-10-07 02:27:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -91.41599343721185,
+        "max_drawdown": 0.9143392416654728,
+        "closed_trades": 837
+      },
+      {
+        "train_end": "2025-10-07 02:27:00+00:00",
+        "test_start": "2025-10-07 02:28:00+00:00",
+        "test_end": "2025-10-27 14:52:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.0685840841253,
+        "max_drawdown": 0.920685840841253,
+        "closed_trades": 859
+      },
+      {
+        "train_end": "2025-10-27 14:52:00+00:00",
+        "test_start": "2025-10-27 14:53:00+00:00",
+        "test_end": "2025-11-17 04:56:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.47366645000378,
+        "max_drawdown": 0.9247366645000378,
+        "closed_trades": 874
+      },
+      {
+        "train_end": "2025-11-17 04:56:00+00:00",
+        "test_start": "2025-11-17 04:57:00+00:00",
+        "test_end": "2025-12-07 23:51:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.4853288496385,
+        "max_drawdown": 0.9249332416080148,
+        "closed_trades": 858
+      },
+      {
+        "train_end": "2025-12-07 23:51:00+00:00",
+        "test_start": "2025-12-07 23:52:00+00:00",
+        "test_end": "2025-12-29 15:39:00+00:00",
+        "parameters": {
+          "lookback": 30
+        },
+        "net_profit": -92.7038295749868,
+        "max_drawdown": 0.927038295749868,
+        "closed_trades": 877
+      }
+    ],
+    "sma_cross": [
+      {
+        "train_end": "2025-02-21 13:53:00+00:00",
+        "test_start": "2025-02-21 13:54:00+00:00",
+        "test_end": "2025-03-14 02:10:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -67.52085785381081,
+        "max_drawdown": 0.675208578538108,
+        "closed_trades": 384
+      },
+      {
+        "train_end": "2025-03-14 02:10:00+00:00",
+        "test_start": "2025-03-14 02:11:00+00:00",
+        "test_end": "2025-04-03 14:29:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -67.90097961293702,
+        "max_drawdown": 0.6850573602259022,
+        "closed_trades": 394
+      },
+      {
+        "train_end": "2025-04-03 14:29:00+00:00",
+        "test_start": "2025-04-03 14:30:00+00:00",
+        "test_end": "2025-04-25 04:36:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -68.29928237830262,
+        "max_drawdown": 0.6835498062428391,
+        "closed_trades": 394
+      },
+      {
+        "train_end": "2025-04-25 04:36:00+00:00",
+        "test_start": "2025-04-25 04:37:00+00:00",
+        "test_end": "2025-05-15 16:59:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -70.44984292272916,
+        "max_drawdown": 0.7063072990208707,
+        "closed_trades": 409
+      },
+      {
+        "train_end": "2025-05-15 16:59:00+00:00",
+        "test_start": "2025-05-15 17:00:00+00:00",
+        "test_end": "2025-06-05 09:03:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -71.08162298625936,
+        "max_drawdown": 0.7115582585964109,
+        "closed_trades": 421
+      },
+      {
+        "train_end": "2025-06-05 09:03:00+00:00",
+        "test_start": "2025-06-05 09:04:00+00:00",
+        "test_end": "2025-06-26 02:14:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -68.56908760707483,
+        "max_drawdown": 0.6875269295388329,
+        "closed_trades": 381
+      },
+      {
+        "train_end": "2025-06-26 02:14:00+00:00",
+        "test_start": "2025-06-26 02:15:00+00:00",
+        "test_end": "2025-07-16 18:52:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -70.36494989221875,
+        "max_drawdown": 0.7043227631044278,
+        "closed_trades": 408
+      },
+      {
+        "train_end": "2025-07-16 18:52:00+00:00",
+        "test_start": "2025-07-16 18:53:00+00:00",
+        "test_end": "2025-08-06 08:21:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -70.59016548841605,
+        "max_drawdown": 0.7059016548841606,
+        "closed_trades": 410
+      },
+      {
+        "train_end": "2025-08-06 08:21:00+00:00",
+        "test_start": "2025-08-06 08:22:00+00:00",
+        "test_end": "2025-08-26 20:46:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -71.4275447582025,
+        "max_drawdown": 0.7143517853603196,
+        "closed_trades": 415
+      },
+      {
+        "train_end": "2025-08-26 20:46:00+00:00",
+        "test_start": "2025-08-26 20:47:00+00:00",
+        "test_end": "2025-09-16 12:58:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -68.31742832478274,
+        "max_drawdown": 0.6831742832478274,
+        "closed_trades": 400
+      },
+      {
+        "train_end": "2025-09-16 12:58:00+00:00",
+        "test_start": "2025-09-16 12:59:00+00:00",
+        "test_end": "2025-10-07 02:27:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -69.10263082875359,
+        "max_drawdown": 0.6914922347634072,
+        "closed_trades": 407
+      },
+      {
+        "train_end": "2025-10-07 02:27:00+00:00",
+        "test_start": "2025-10-07 02:28:00+00:00",
+        "test_end": "2025-10-27 14:52:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -71.60505863302109,
+        "max_drawdown": 0.7161859831956322,
+        "closed_trades": 423
+      },
+      {
+        "train_end": "2025-10-27 14:52:00+00:00",
+        "test_start": "2025-10-27 14:53:00+00:00",
+        "test_end": "2025-11-17 04:56:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -70.929326627784,
+        "max_drawdown": 0.70929326627784,
+        "closed_trades": 414
+      },
+      {
+        "train_end": "2025-11-17 04:56:00+00:00",
+        "test_start": "2025-11-17 04:57:00+00:00",
+        "test_end": "2025-12-07 23:51:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -69.11769433285122,
+        "max_drawdown": 0.691996580549358,
+        "closed_trades": 400
+      },
+      {
+        "train_end": "2025-12-07 23:51:00+00:00",
+        "test_start": "2025-12-07 23:52:00+00:00",
+        "test_end": "2025-12-29 15:39:00+00:00",
+        "parameters": {
+          "fast": 10,
+          "slow": 30
+        },
+        "net_profit": -70.07536937431614,
+        "max_drawdown": 0.7011136905987667,
+        "closed_trades": 407
+      }
+    ]
+  }
+}

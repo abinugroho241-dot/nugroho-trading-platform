@@ -53,3 +53,11 @@ Both research execution paths accept `spread_bps` as a fixed full quoted-width s
 Walk-forward outputs also include a descriptive `parameter_stability` summary: selected values by fold, dominant share, and normalized entropy. It reports selection variation only; it applies no pass threshold and is not a substitute for a pre-registered stability criterion, independent holdout, or multiple-testing/overfitting correction.
 
 Independent folds reset capital; do not interpret them as a continuous portfolio. Coverage endpoints do not establish continuity. No broker orders, no forecast guarantees. Advanced short simulation excludes margin, borrow and funding. Historical source verification and browser testing remain separate acceptance tasks.
+
+### Selection-risk diagnostic for baseline research
+
+Set `research.selection_audit_options` to a mapping such as `{"block_size":3,"simulations":1999,"seed":42}` and include `buy_and_hold` among the experiments. The diagnostic compares paired net-profit deltas on identical chronological OOS folds, centers each strategy's deltas and jointly resamples consecutive folds. The resampled maximum mean provides a family-wide diagnostic and adjusted comparison p-values. The approach follows the maximum-statistic principle in [White's Reality Check](https://doi.org/10.1111/1468-0262.00152) with circular blocks of fold outcomes.
+
+Freeze the candidate family, cost scenarios and block size before evaluation. Missing family members or unmatched fold windows suppress the test. Small fold counts or longer dependence weaken inference. Results apply only to the submitted family and development OOS windows. They do not account for experiments omitted from the family or repeated inspection of the same history.
+
+The [XAUUSD 2025 example config](../../research/xauusd/artifacts/ntp_sepaul_audit/oos_2025_config.json) uses the pinned Sepaul M1 import and a bid-price execution scenario. Its [summary](../../research/xauusd/artifacts/ntp_sepaul_audit/oos_2025_summary.json) records exact folds, selected parameters, test statistics and source hashes. From `laboratory/`, first run `python -m trading_lab.sepaul_archive 2025 results/sepaul-2025`, then `python -m trading_lab.cli ../research/xauusd/artifacts/ntp_sepaul_audit/oos_2025_config.json results/oos-2025`. The CLI generates report JSON, an HTML view and equity CSV.

@@ -110,3 +110,58 @@ def ablation_study(bars, variants, *, baseline, train_size, test_size,
             "variants": rows, "comparisons": comparisons,
             "limitations": ["Each fold resets capital and is not a continuous portfolio",
                             "Target generators must be independently reviewed for causal feature construction"]}
+
+
+def selection_audit(reports, *, baseline, block_size, simulations=1999, seed=42):
+    """Joint centered circular-block resampling of paired OOS profit deltas."""
+    import numpy as np
+
+    if type(block_size) is not int or block_size < 1:
+        raise ValueError("Selection audit requires a positive block size")
+    if type(simulations) is not int or not 99 <= simulations <= 9999:
+        raise ValueError("Selection audit requires 99–9999 simulations")
+    paired = compare_oos_to_baseline(reports, baseline=baseline)
+    reference = next((r for r in reports if r["strategy"] == baseline), None)
+    windows = [(f["test_start"], f["test_end"]) for f in reference["folds"]] if reference else []
+    models = paired["comparisons"]
+    report = {
+        "method": "centered_circular_block_bootstrap_max_mean",
+        "baseline": baseline, "folds": len(windows), "block_size": block_size,
+        "simulations": simulations, "seed": seed,
+        "scope": "conditional_on_submitted_strategy_family_and_walk_forward_folds",
+    }
+    if (paired["status"] != "ok" or len(models) != len(reports) - 1
+            or any([(d["test_start"], d["test_end"]) for d in m["folds"]] != windows for m in models)):
+        return {**report, "status": "incomplete_paired_family"}
+    parsed = [(pd.Timestamp(start), pd.Timestamp(end)) for start, end in windows]
+    if (any(pd.isna(start) or pd.isna(end) or start > end for start, end in parsed)
+            or any(end >= following_start for (_, end), (following_start, _) in zip(parsed, parsed[1:]))):
+        raise ValueError("Selection audit requires ordered, nonoverlapping test folds")
+    if len(windows) < max(8, 2 * block_size):
+        return {**report, "status": "insufficient_folds"}
+    if simulations * len(windows) * len(models) > 5_000_000:
+        raise ValueError("Selection audit simulation budget exceeded")
+
+    samples = np.array([[d["delta"] for d in m["folds"]] for m in models], dtype=float).T
+    means = samples.mean(axis=0)
+    centered = samples - means
+    rng = np.random.default_rng(seed)
+    starts = rng.integers(len(windows), size=(simulations, math.ceil(len(windows) / block_size)))
+    indices = (starts[:, :, None] + np.arange(block_size)).reshape(simulations, -1)
+    indices = indices[:, :len(windows)] % len(windows)
+    null_max = centered[indices].mean(axis=1).max(axis=1)
+    adjusted = (1 + (null_max[:, None] >= means).sum(axis=0)) / (simulations + 1)
+    return {
+        **report, "status": "evaluated", "family_size": len(models),
+        "family_p_value": float(adjusted[np.argmax(means)]),
+        "comparisons": [
+            {"strategy": m["strategy"], "mean_paired_oos_profit_delta": float(mean),
+             "max_statistic_adjusted_p": float(p)}
+            for m, mean, p in zip(models, means, adjusted)
+        ],
+        "limitations": [
+            "Block size and candidate family must be fixed before evaluation.",
+            "Inference is approximate and depends on representative folds and local serial dependence.",
+            "Does not correct for omitted strategy families, repeated research, or holdout reuse.",
+        ],
+    }

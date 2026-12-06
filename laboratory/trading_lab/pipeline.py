@@ -6,12 +6,15 @@ from trading_lab.optimization import grid_search
 from trading_lab.validation import walk_forward
 from trading_lab.monte_carlo import bootstrap_returns
 from trading_lab.risk import historical_tail_risk
-from trading_lab.evaluation import rank_oos_reports, compare_oos_to_baseline, ablation_study
+from trading_lab.evaluation import (
+    rank_oos_reports, compare_oos_to_baseline, ablation_study, selection_audit,
+)
 
 def research(bars, experiments, *, train_size, test_size, capital=10000.,
              fee_bps=10., slippage_bps=5., spread_bps=0., periods_per_year=365,
              simulations=1000, seed=42, ablation_variants=None,
-             ablation_baseline=None, ablation_metric="net_profit", holdout_size=0, block_size=1):
+             ablation_baseline=None, ablation_metric="net_profit", holdout_size=0, block_size=1,
+             selection_audit_options=None):
     if not experiments:
         raise ValueError("Require at least one experiment")
     if type(holdout_size) is not int or holdout_size < 0 or holdout_size == 1:
@@ -77,6 +80,10 @@ def research(bars, experiments, *, train_size, test_size, capital=10000.,
                                   metrics={k: v for k, v in result.items()
                                            if k not in ("equity", "closed_trade_pnl")})
         reserved["terminal_holdout"] = assessment
+    if selection_audit_options is not None:
+        reserved["selection_audit"] = selection_audit(
+            reports, baseline="buy_and_hold", **selection_audit_options,
+        )
     return {**reserved, "scope":"research_only_independent_flat_start_oos",
             "engine":"baseline_long_flat","reports":reports,
             "ranking":ranking,
