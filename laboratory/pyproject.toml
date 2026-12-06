@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "free-universal-trading-lab"
+version = "0.2.0"
+description = "Research-only deterministic OHLCV data integrity foundation"
+requires-python = ">=3.10"
+dependencies = ["pandas>=2.0,<3"]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=14"]
+test = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+include = ["trading_lab*"]

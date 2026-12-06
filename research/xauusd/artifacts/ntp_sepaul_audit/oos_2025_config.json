@@ -1,0 +1,22 @@
+{
+  "data_path": "results/sepaul-2025/bars.csv",
+  "data": {
+    "as_of": "2026-01-01T00:00:00Z",
+    "symbol": "XAUUSD",
+    "market": "gold",
+    "source": "Mikael Bradford S. R. Sepaul, Sepaul Research Empirical Market Datasets (2026)",
+    "timeframe": "1m",
+    "price_basis": "bid"
+  },
+  "experiments": {
+    "buy_and_hold": {},
+    "momentum": {"lookback": [10, 30]},
+    "sma_cross": {"fast": [5, 10], "slow": [30]}
+  },
+  "research": {
+    "train_size": 50000, "test_size": 20000, "capital": 100,
+    "fee_bps": 10, "slippage_bps": 5, "spread_bps": 0,
+    "simulations": 100, "block_size": 60, "seed": 42,
+    "selection_audit_options": {"block_size": 3, "simulations": 1999, "seed": 42}
+  }
+}

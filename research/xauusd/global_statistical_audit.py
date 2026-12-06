@@ -1,0 +1,302 @@
+import glob,pathlib,itertools
+import numpy as np,pandas as pd
+import matplotlib
+matplotlib.use('Agg')
+import matplotlib.pyplot as plt
+from numba import njit
+out=pathlib.Path('/tmp/global_audit');out.mkdir(exist_ok=True)
+files=sorted(f for f in glob.glob('/tmp/xau/**/*.csv',recursive=True) if 'XAUUSD_1m_' in f)
+d=pd.concat([pd.read_csv(f,usecols=['timestamp','open','high','low','close','volume']) for f in files],ignore_index=True).drop_duplicates('timestamp').sort_values('timestamp')
+d.index=pd.to_datetime(d.timestamp,unit='ms',utc=True);d=d.loc['2006':'2025'];d=d[(d.low>0)&(d.high>=d[['open','close','low']].max(axis=1))&(d.low<=d[['open','close','high']].min(axis=1))]
+idx=d.index.asi8//60000000000; o,h,l,c=[d[k].to_numpy(dtype=float) for k in ['open','high','low','close']]
+prev=d.groupby(d.index.normalize()).agg({'high':'max','low':'min'}).shift(1)
+@njit
+def outcomes(js,dirs,sl,tp):
+ n=len(js); ends=np.empty(n,np.int64); gross=np.empty(n)
+ for i in range(n):
+  j=js[i]; s=dirs[i]; e=o[j]; stop=e-s*sl; target=e+s*tp; k=j; ex=c[j]
+  for q in range(j,min(j+240,len(o))):
+   if idx[q]//1440!=idx[j]//1440 or idx[q]-idx[j]>=240: break
+   k=q;ex=c[q]
+   if (s==1 and l[q]<=stop) or (s==-1 and h[q]>=stop):
+    ex=min(stop,o[q]) if s==1 else max(stop,o[q]);break
+   if (s==1 and h[q]>=target) or (s==-1 and l[q]<=target):
+    ex=target;break
+  ends[i]=k;gross[i]=s*(ex-e)
+ return ends,gross
+@njit
+def sim(js,ends,gross,mask,sl,cost,start,finish,diagnostic=False):
+ eq=250.;peak=eq;dd=0.;last=-1;wins=0;gp=0.;gl=0.;n=0;blocked=0;ledger=np.zeros((len(js),3))
+ for i in range(len(js)):
+  j=js[i]
+  if j<start or j>=finish or ends[i]>=finish or not mask[i] or j<=last:continue
+  oz=min(int(max(eq,0)*.01/(sl+cost)),int(max(eq,0)*100/o[j]))
+  if diagnostic: oz=max(eq,0)*.01/(sl+cost)
+  if oz<=0 or (not diagnostic and oz<1):blocked+=1;continue
+  p=(gross[i]-cost)*oz;eq+=p;peak=max(peak,eq);dd=max(dd,(peak-eq)/peak);last=ends[i]
+  ledger[n,0]=ends[i];ledger[n,1]=p;ledger[n,2]=eq;n+=1
+  if p>0:wins+=1;gp+=p
+  elif p<0:gl-=p
+ return n,wins,eq,dd,gp,gl,blocked,ledger[:n]
+
+
+days=pd.date_range('2016-01-01','2022-12-31',tz='UTC')
+bounds={y:d.index.searchsorted(pd.Timestamp(f'{y}-01-01',tz='UTC')) for y in range(2006,2027)}
+names=[]; columns=[]
+def collect(name,js,ends,gross,mask,sl,cost,diag=False):
+ b=sim(js,ends,gross,mask,sl,cost,bounds[2016],bounds[2023],diag)
+ v=b[-1]; x=np.zeros(len(days))
+ if len(v):
+  t=pd.Series(v[:,1]/(v[:,2]-v[:,1]),index=d.index[v[:,0].astype(int)].normalize())
+  x=t.groupby(level=0).apply(lambda q:np.prod(1+q)-1).reindex(days,fill_value=0).to_numpy()
+ names.append(name);columns.append(x)
+for tf in [1,5,15]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','timestamp':'count'});m=m[m.timestamp==tf];m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=m.index.normalize())
+ buy=(m.low<m.pl)&(m.close>m.pl);sell=(m.high>m.ph)&(m.close<m.ph)
+ sig=np.where(buy&~sell,1,np.where(sell&~buy,-1,0))
+ # causal proxies, not canonical discretionary ICT definitions
+ hi=m.high.shift(1).rolling(10).max();lo=m.low.shift(1).rolling(10).min()
+ bos=np.where(m.close>hi,1,np.where(m.close<lo,-1,0));prior=pd.Series(np.where(bos!=0,bos,np.nan),index=m.index).ffill().shift(1).fillna(0).to_numpy()
+ cho=np.where((bos!=0)&(bos==-prior),bos,0)
+ fvg=np.where(m.low>m.high.shift(2),1,np.where(m.high<m.low.shift(2),-1,0))
+ trend=np.where(m.close>m.close.ewm(span=200,adjust=False).mean(),1,-1)
+ ii=np.flatnonzero(sig);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);valid=(js>=0)&(t.normalize()==m.index[ii].normalize());ii=ii[valid];js=js[valid];t=t[valid]
+ london=t.tz_convert('Europe/London').hour;ny=t.tz_convert('America/New_York').hour
+ for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+  dirs=sig[ii]*flip;ends,gross=outcomes(js,dirs,sl,sl*rr)
+  masks={'none':np.ones(len(ii),dtype=bool),'BOS':bos[ii]==dirs,'CHoCH':cho[ii]==dirs,'FVG':fvg[ii]==dirs,'EMA200':trend[ii]==dirs,'London':(london>=8)&(london<12),'NY':(ny>=8)&(ny<12)}
+  masks['EMA_London']=masks['EMA200']&masks['London'];masks['EMA_NY']=masks['EMA200']&masks['NY']
+  for filt,mask in masks.items():
+   for cost in [.1,.25,.42,.63]:
+    name=f'M{tf}_{flip}_{sl}_{rr}_{filt}_{cost}'
+    collect('stage2_'+name,js,ends,gross,mask,sl,cost)
+    if filt=='none' and sl==.5 and cost==.42:collect('stage1_reconstructed_'+name,js,ends,gross,mask,sl,cost)
+for tf in [5,15]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ signals={'ORB':signal(m.close>hi,m.close<lo),'MR':signal(z< -2,z>2),'VWAP_proxy':signal((m.close>vwap)&(m.close.shift(1)<=vwap.shift(1)),(m.close<vwap)&(m.close.shift(1)>=vwap.shift(1))),'Momentum':signal((mom>.001)&(m.close>ema),(mom<-.001)&(m.close<ema)),'Structure':signal(m.close>ph,m.close<pl),'Sweep':signal((m.low<m.pl)&(m.close>m.pl),(m.high>m.ph)&(m.close<m.ph))}
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);ii=ii[~pd.Index(ny.normalize()[ii]).duplicated()];t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage3_audited_'+name,js,ends,gross,mask,sl,cost,diag)
+for tf in [5,15,30]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ atr=pd.concat([m.high-m.low,(m.high-m.close.shift()).abs(),(m.low-m.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+ rsi_delta=m.close.diff();up=rsi_delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean();dn=(-rsi_delta.clip(upper=0)).ewm(alpha=1/14,adjust=False).mean();rsi=100-100/(1+up/dn.replace(0,np.nan))
+ fast=m.close.ewm(span=12,adjust=False).mean();slow=m.close.ewm(span=26,adjust=False).mean();macd=fast-slow;ms=macd.ewm(span=9,adjust=False).mean()
+ ema200=m.close.ewm(span=200,adjust=False).mean()
+ signals={'RSI_reentry':signal((rsi.shift()<30)&(rsi>=30),(rsi.shift()>70)&(rsi<=70)),'Bollinger_reentry':signal((z.shift()<-2)&(z>=-2),(z.shift()>2)&(z<=2)),'MACD_trend':signal((macd>ms)&(macd.shift()<=ms.shift())&(m.close>ema200),(macd<ms)&(macd.shift()>=ms.shift())&(m.close<ema200)),'Keltner_reentry':signal((m.close.shift()< (ema-2*atr).shift())&(m.close>=ema-2*atr),(m.close.shift()>(ema+2*atr).shift())&(m.close<=ema+2*atr)),'Donchian_trend':signal((m.close>ph)&(m.close>ema200),(m.close<pl)&(m.close<ema200)),'Failed_breakout':signal((m.low<pl)&(m.close>pl),(m.high>ph)&(m.close<ph))}
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage4_audited_'+name,js,ends,gross,mask,sl,cost,diag)
+for tf in [5,15,30]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ atr=pd.concat([m.high-m.low,(m.high-m.close.shift()).abs(),(m.low-m.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+ rsi_delta=m.close.diff();up=rsi_delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean();dn=(-rsi_delta.clip(upper=0)).ewm(alpha=1/14,adjust=False).mean();rsi=100-100/(1+up/dn.replace(0,np.nan))
+ fast=m.close.ewm(span=12,adjust=False).mean();slow=m.close.ewm(span=26,adjust=False).mean();macd=fast-slow;ms=macd.ewm(span=9,adjust=False).mean()
+ ema200=m.close.ewm(span=200,adjust=False).mean()
+ htf=m.close.ewm(span=48,adjust=False).mean();slope=htf.diff(6);vol=atr/atr.rolling(100).median()
+ london=m.index.tz_convert('Europe/London');session=((london.hour>=8)&(london.hour<12))|session
+ signals={'Trend_pullback':signal((m.close>ema)&(m.close.shift()<=ema.shift())&(slope>0),(m.close<ema)&(m.close.shift()>=ema.shift())&(slope<0)),'Compression_break':signal((m.close>ph)&(vol.shift()<.8),(m.close<pl)&(vol.shift()<.8)),'Volatility_reversal':signal((z.shift()<-2)&(z>=-2)&(vol>1.2),(z.shift()>2)&(z<=2)&(vol>1.2)),'RSI_trend_pullback':signal((rsi.shift()<40)&(rsi>=40)&(slope>0),(rsi.shift()>60)&(rsi<=60)&(slope<0)),'Inside_bar_break':signal((m.high.shift(1)<m.high.shift(2))&(m.low.shift(1)>m.low.shift(2))&(m.close>m.high.shift(2)),(m.high.shift(1)<m.high.shift(2))&(m.low.shift(1)>m.low.shift(2))&(m.close<m.low.shift(2))),'VWAP_trend_pullback':signal((m.close>vwap)&(m.close.shift()<=vwap.shift())&(slope>0),(m.close<vwap)&(m.close.shift()>=vwap.shift())&(slope<0))}
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage5_'+name,js,ends,gross,mask,sl,cost,diag)
+for tf in [5,15,30]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ atr=pd.concat([m.high-m.low,(m.high-m.close.shift()).abs(),(m.low-m.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+ rsi_delta=m.close.diff();up=rsi_delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean();dn=(-rsi_delta.clip(upper=0)).ewm(alpha=1/14,adjust=False).mean();rsi=100-100/(1+up/dn.replace(0,np.nan))
+ fast=m.close.ewm(span=12,adjust=False).mean();slow=m.close.ewm(span=26,adjust=False).mean();macd=fast-slow;ms=macd.ewm(span=9,adjust=False).mean()
+ ema200=m.close.ewm(span=200,adjust=False).mean()
+ htf=m.close.ewm(span=48,adjust=False).mean();slope=htf.diff(6);vol=atr/atr.rolling(100).median()
+ london=m.index.tz_convert('Europe/London');session=((london.hour>=8)&(london.hour<12))|session
+ hh=m.high.shift(1).rolling(5).max();ll=m.low.shift(1).rolling(5).min()
+ body=m.close-m.open;ran=(m.high-m.low).replace(0,np.nan)
+ signals={'Sweep_trend':signal((m.low<ll)&(m.close>ll)&(slope>0),(m.high>hh)&(m.close<hh)&(slope<0)),'Engulf_trend':signal((body>0)&(body.shift()<0)&(m.close>m.open.shift())&(m.open<=m.close.shift())&(slope>0),(body<0)&(body.shift()>0)&(m.close<m.open.shift())&(m.open>=m.close.shift())&(slope<0)),'Wick_rejection':signal(((np.minimum(m.open,m.close)-m.low)/ran>.6)&(body>0),((m.high-np.maximum(m.open,m.close))/ran>.6)&(body<0)),'Trend_acceleration':signal((mom>.001)&(mom.shift()<=.001)&(slope>0),(mom<-.001)&(mom.shift()>=-.001)&(slope<0)),'Range_reclaim':signal((m.low<pl)&(m.close>pl)&(vol>1),(m.high>ph)&(m.close<ph)&(vol>1)),'EMA_cross_regime':signal((fast>slow)&(fast.shift()<=slow.shift())&(vol>1),(fast<slow)&(fast.shift()>=slow.shift())&(vol>1))}
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage6_fixed_'+name,js,ends,gross,mask,sl,cost,diag)
+for tf in [5,15,30]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ atr=pd.concat([m.high-m.low,(m.high-m.close.shift()).abs(),(m.low-m.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+ rsi_delta=m.close.diff();up=rsi_delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean();dn=(-rsi_delta.clip(upper=0)).ewm(alpha=1/14,adjust=False).mean();rsi=100-100/(1+up/dn.replace(0,np.nan))
+ fast=m.close.ewm(span=12,adjust=False).mean();slow=m.close.ewm(span=26,adjust=False).mean();macd=fast-slow;ms=macd.ewm(span=9,adjust=False).mean()
+ ema200=m.close.ewm(span=200,adjust=False).mean()
+ htf=m.close.ewm(span=48,adjust=False).mean();slope=htf.diff(6);vol=atr/atr.rolling(100).median()
+ london=m.index.tz_convert('Europe/London');session=((london.hour>=8)&(london.hour<12))|session
+ hh=m.high.shift(1).rolling(5).max();ll=m.low.shift(1).rolling(5).min()
+ body=m.close-m.open;ran=(m.high-m.low).replace(0,np.nan)
+ lag=m.close.shift(1); ret=m.close.pct_change(); ac=ret.rolling(30).corr(ret.shift(1)); rangehi=m.high.shift(1).rolling(40).max();rangelo=m.low.shift(1).rolling(40).min()
+ signals={'Autocorr_momentum':signal((ac>.15)&(mom>.001),(ac>.15)&(mom<-.001)),'Autocorr_reversal':signal((ac<-.15)&(z<-1.5),(ac<-.15)&(z>1.5)),'Range40_break':signal(m.close>rangehi,m.close<rangelo),'Trend_RSI50':signal((rsi>50)&(rsi.shift()<=50)&(slope>0),(rsi<50)&(rsi.shift()>=50)&(slope<0)),'Volatility_trend':signal((vol>1.5)&(mom>.001)&(slope>0),(vol>1.5)&(mom<-.001)&(slope<0)),'Double_reclaim':signal((m.low<ll)&(m.close>ll)&(rsi<40),(m.high>hh)&(m.close<hh)&(rsi>60))}
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage7_'+name,js,ends,gross,mask,sl,cost,diag)
+for tf in [5,15,30]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ atr=pd.concat([m.high-m.low,(m.high-m.close.shift()).abs(),(m.low-m.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+ rsi_delta=m.close.diff();up=rsi_delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean();dn=(-rsi_delta.clip(upper=0)).ewm(alpha=1/14,adjust=False).mean();rsi=100-100/(1+up/dn.replace(0,np.nan))
+ fast=m.close.ewm(span=12,adjust=False).mean();slow=m.close.ewm(span=26,adjust=False).mean();macd=fast-slow;ms=macd.ewm(span=9,adjust=False).mean()
+ ema200=m.close.ewm(span=200,adjust=False).mean()
+ htf=m.close.ewm(span=48,adjust=False).mean();slope=htf.diff(6);vol=atr/atr.rolling(100).median()
+ london=m.index.tz_convert('Europe/London');session=((london.hour>=8)&(london.hour<12))|session
+ hh=m.high.shift(1).rolling(5).max();ll=m.low.shift(1).rolling(5).min()
+ body=m.close-m.open;ran=(m.high-m.low).replace(0,np.nan)
+ lag=m.close.shift(1); ret=m.close.pct_change(); ac=ret.rolling(30).corr(ret.shift(1)); rangehi=m.high.shift(1).rolling(40).max();rangelo=m.low.shift(1).rolling(40).min()
+ # Estimate next-bar directional tendency from previous observations of the same NY clock slot only.
+ slot=pd.Series(minute,index=m.index)
+ nextret=(m.close.shift(-1)-m.open.shift(-1)).where(m.index.to_series().shift(-1)-m.index.to_series()==pd.Timedelta(minutes=tf))
+ signals={}
+ for window in [30,60,120]:
+  mu=nextret.groupby(slot).transform(lambda x:x.shift(1).rolling(window,min_periods=window).mean())
+  sdslot=nextret.groupby(slot).transform(lambda x:x.shift(1).rolling(window,min_periods=window).std())
+  score=mu/(sdslot/np.sqrt(window)).replace(0,np.nan)
+  for threshold in [1.5,2.0]:
+   signals[f'Seasonal_{window}_{threshold}']=signal(score>threshold,score< -threshold)
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage8_'+name,js,ends,gross,mask,sl,cost,diag)
+for tf in [5,15,30]:
+ m=d.resample(f'{tf}min').agg({'open':'first','high':'max','low':'min','close':'last','volume':'sum','timestamp':'count'});m=m[m.timestamp==tf]
+ day=m.index.normalize();ny=m.index.tz_convert('America/New_York'); minute=ny.hour*60+ny.minute; session=(minute>=510)&(minute<720)
+ opening=(minute>=480)&(minute<510)
+ hi=m.high.where(opening).groupby(ny.normalize()).transform('max');lo=m.low.where(opening).groupby(ny.normalize()).transform('min')
+ # opening range only used after range has ended
+ mid=m.close.rolling(20).mean();sd=m.close.rolling(20).std();z=(m.close-mid)/sd
+ v=m.volume.clip(lower=0);vwap=(m.close*v).groupby(day).cumsum()/v.groupby(day).cumsum().replace(0,np.nan)
+ ema=m.close.ewm(span=50,adjust=False).mean();mom=m.close.pct_change(12)
+ ph=m.high.shift(1).rolling(20).max();pl=m.low.shift(1).rolling(20).min()
+ m=m.join(prev.rename(columns={'high':'ph','low':'pl'}),on=day)
+ def signal(a,b):return np.where(a&~b,1,np.where(b&~a,-1,0))
+ atr=pd.concat([m.high-m.low,(m.high-m.close.shift()).abs(),(m.low-m.close.shift()).abs()],axis=1).max(axis=1).rolling(14).mean()
+ rsi_delta=m.close.diff();up=rsi_delta.clip(lower=0).ewm(alpha=1/14,adjust=False).mean();dn=(-rsi_delta.clip(upper=0)).ewm(alpha=1/14,adjust=False).mean();rsi=100-100/(1+up/dn.replace(0,np.nan))
+ fast=m.close.ewm(span=12,adjust=False).mean();slow=m.close.ewm(span=26,adjust=False).mean();macd=fast-slow;ms=macd.ewm(span=9,adjust=False).mean()
+ ema200=m.close.ewm(span=200,adjust=False).mean()
+ htf=m.close.ewm(span=48,adjust=False).mean();slope=htf.diff(6);vol=atr/atr.rolling(100).median()
+ london=m.index.tz_convert('Europe/London');session=((london.hour>=8)&(london.hour<12))|session
+ hh=m.high.shift(1).rolling(5).max();ll=m.low.shift(1).rolling(5).min()
+ body=m.close-m.open;ran=(m.high-m.low).replace(0,np.nan)
+ lag=m.close.shift(1); ret=m.close.pct_change(); ac=ret.rolling(30).corr(ret.shift(1)); rangehi=m.high.shift(1).rolling(40).max();rangelo=m.low.shift(1).rolling(40).min()
+ # Causal empirical conditional return forecast: bins of trend and volatility.
+ regime=(slope>0).astype(int)*2+(vol>1).astype(int)
+ nextret=(m.close.shift(-1)-m.open.shift(-1)).where(m.index.to_series().shift(-1)-m.index.to_series()==pd.Timedelta(minutes=tf))
+ signals={}
+ for window in [100,300,600]:
+  mu=nextret.groupby(regime).transform(lambda x:x.shift(1).rolling(window,min_periods=window).mean())
+  sdreg=nextret.groupby(regime).transform(lambda x:x.shift(1).rolling(window,min_periods=window).std())
+  score=mu/(sdreg/np.sqrt(window)).replace(0,np.nan)
+  for threshold in [2.,3.]:
+   signals[f'Conditional_{window}_{threshold}']=signal(score>threshold,score< -threshold)
+ for family,sig in signals.items():
+  ii=np.flatnonzero((sig!=0)&session);t=m.index[ii]+pd.Timedelta(minutes=tf);js=d.index.get_indexer(t);ok=js>=0;js=js[ok];dirs=sig[ii[ok]]
+  for flip,sl,rr in itertools.product([1,-1],[.5,1,1.5,2,2.5,3],[1.5,2]):
+   ends,gross=outcomes(js,dirs*flip,sl,sl*rr);mask=np.ones(len(js),dtype=np.bool_)
+   for cost in [.1,.42,.63]:
+    for diag in [False,True]:
+     name=f'{family}_M{tf}_{flip}_{sl}_{rr}_{cost}_{diag}'
+     collect('stage9_'+name,js,ends,gross,mask,sl,cost,diag)
+
+from scipy.stats import norm,skew,kurtosis
+X=np.array(columns).T; n,k=X.shape; mu=X.mean(0); sd=X.std(0,ddof=1); sr=np.divide(mu,sd,out=np.zeros(k),where=sd>0)
+# Synchronized circular block bootstrap via observation counts, avoiding giant repeated matrices.
+rng=np.random.default_rng(20261205); results=[]
+for block in [10,20,60]:
+ W=np.zeros((1000,n))
+ for i in range(1000):
+  ix=((rng.integers(0,n,size=(n+block-1)//block)[:,None]+np.arange(block))%n).ravel()[:n]
+  W[i]=np.bincount(ix,minlength=n)/n
+ boot=(W@X-mu)*np.sqrt(n); obs=mu*np.sqrt(n); maxima=boot.max(1)
+ results.append(dict(block=block,p=(1+(maxima>=obs.max()).sum())/1001,observed=obs.max(),candidates=k))
+ if block==20: adjusted=(1+(maxima[:,None]>=obs).sum(0))/1001
+ref=sr.std(ddof=1)*(.4227843351*norm.ppf(1-1/k)+.5772156649*norm.ppf(1-1/(k*np.e)))
+sk=skew(X,axis=0);ku=kurtosis(X,axis=0,fisher=False);den=1-sk*sr+(ku-1)*sr**2/4
+dsr=norm.cdf((sr-ref)*np.sqrt(n-1)/np.sqrt(np.where(den>0,den,np.nan)))
+pd.DataFrame(dict(name=names,mean=mu,sharpe=sr*np.sqrt(365),dsr=dsr,adjusted_p=adjusted)).to_csv(out/'global_candidates.csv',index=False)
+pd.DataFrame(results).to_csv(out/'white_rc.csv',index=False)
+print('GLOBAL',results,flush=True)

@@ -1,0 +1,1 @@
+CI workflow not activated yet. Local unit tests verified with Python unittest (7/7) on 2026-12-05.

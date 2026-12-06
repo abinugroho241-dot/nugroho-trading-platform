@@ -1,0 +1,16 @@
+# HTF-SWEEP-RETEST v1.0 — preregistered research candidate
+Status: hypothesis, not validated; no live execution. Separate from VT01.
+Primary XAUUSD 2004–2025 if coverage verified; report actual dates, missing minutes, duplicate/conflicting rows, source SHA. This is at most 22 calendar years, not 23. Other instruments require separately verified data.
+## Baseline mathematical definitions (provisional, frozen before results)
+- H4 trend: last closed H4 close > EMA50 > EMA200 and EMA50 rising over five closed H4 bars; inverse for sell.
+- Regime: H4 efficiency ratio abs(C[t]-C[t-20])/sum(abs(diff(C)),20) >= 0.30; otherwise no trade.
+- H1 SNR: confirmed 3-left/3-right pivot, available only after right confirmation; zone ±0.25 H1 ATR14. H1 supply/demand proxy is pivot zone, not order-book evidence.
+- M5 sweep: penetration of last confirmed M5 pivot by >=0.1 ATR14, return close beyond pivot, rejection wick >=40% of candle range; pivot must lie inside corresponding H1 zone.
+- Subsequent BOS: close beyond opposite M5 pivot frozen at sweep, within 12 bars, displacement body >=0.5 ATR14.
+- Subsequent retest: within 12 bars after BOS, revisit broken level ±0.2 ATR14 and close on trend side. Invalidate on sweep extreme breach or bias reversal.
+- Enter following bar open, only if price remains valid. No same-bar state jumps. Revalidate costs and RR at fill.
+- SL beyond sweep extreme plus 0.2 ATR14; minimum 50 explicitly configured instrument pips. XAUUSD candidate pip=0.01 USD (broker-dependent; test 0.1 sensitivity separately). TP nearest pre-existing opposing H1/H4 structural zone edge; no target means no trade. Minimum 100 pips and net RR >=2 after modeled round-trip cost. Reject rather than invent targets.
+- Score 100 max: trend 15, regime 10, zone 15, sweep 15, BOS 15, retest 15, target/RR 10, displacement >=1 ATR 5. All mandatory gates must pass; A+ >=90. Score is heuristic, not probability.
+- Use last closed bars only; exact next-minute fill, no implicit forward filling over gaps. Stop-first if ambiguous, gap-adjust stops. No fractional lot below specification. $100 initial, 1% risk, one position, halt at 15% equity drawdown; daily stop 2%, 3 consecutive losses daily pause; fixed and compounded separately. Cost assumptions disclosed, stress test.
+## Validation
+Primary chronology: IS through 2015, OOS 2016–2022, reserved 2023–2025 (previously inspected in other studies; not pristine global holdout). Test H4/H1/M5, then separately H1/M15/M5 and D1/H4/H1. Compare all sessions with timezone/DST. Freeze thresholds before comparisons; report multiple comparisons and zero-trade/blocked sizing. Walk-forward train 3 years/test 1 year; Monte Carlo block bootstrap 1000; sensitivity around frozen parameters only after baseline. Report trades, net and gross, PF, WR, expectancy, R, drawdown, streaks, daily/monthly/yearly equity, Sharpe/Sortino, recovery, frequency, session and direction. Existing research gates unchanged: OOS PF>=1.30, Sharpe>=1, DD<=15%, >=300 trades, positive expectancy and stressed costs, majority profitable WF, stability and feasible contracts. Missing evidence = INCONCLUSIVE. No claim of profitability or calibrated score. Pine and email alerts deferred until research validation; do not activate external alerts.
