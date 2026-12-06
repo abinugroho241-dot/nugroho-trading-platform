@@ -64,7 +64,8 @@ def simulate(bars, targets, *, capital=10000., risk_fraction=.01,
         threshold=margin_required*contract["stop_out_level_percent"]/100
         # Equity is marked at the executable bid for longs and ask for shorts.
         mark_factor=1-side*half_spread
-        return entry+(threshold-cash)/(side*qty*mark_factor)
+        trigger_quote = entry + (threshold - cash) / (side * qty)
+        return trigger_quote / mark_factor
     for i,b in enumerate(bars.itertuples(index=False)):
         target=int(targets.iloc[i-1]) if i else 0
         if side:

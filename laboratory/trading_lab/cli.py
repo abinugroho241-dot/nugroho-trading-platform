@@ -19,6 +19,8 @@ def run_config(config, output):
                      "report.html": render_html(report), "equity.csv": export_csv(report)}
     elif mode in ("comparison", "advanced_batch"):
         opts = config["research"]
+        if opts.get("holdout_size", 0):
+            raise ValueError("Terminal holdout is supported in baseline mode only")
         execution = {k:opts[k] for k in ("capital","fee_bps","slippage_bps","spread_bps") if k in opts}
         execution.update(config.get("execution", {}))
         reports = []

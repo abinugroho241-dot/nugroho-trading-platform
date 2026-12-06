@@ -145,3 +145,16 @@ class ExecutionTests(unittest.TestCase):
     def test_incomplete_contract_rejected(self):
         with self.assertRaises(ValueError):
             self.run_case([(100,100,100,100)]*2,[1,0],contract={"contract_size":100})
+
+    def test_spread_stop_out_equity_equals_configured_threshold(self):
+        contract = dict(contract_size=1, min_lot=.01, lot_step=.01, leverage=1,
+                        stop_out_level_percent=50)
+        for side, extreme in [(1, (100, 100, 42, 80)), (-1, (100, 158, 100, 120))]:
+            with self.subTest(side=side):
+                result = self.run_case([(100,100,100,100)] * 2 + [extreme],
+                                       [side] * 3, capital=1000, risk_fraction=1,
+                                       stop_fraction=.9, take_fraction=.9,
+                                       spread_bps=200, contract=contract)
+                trade = result["trades"][0]
+                self.assertEqual(trade["reason"], "stop_out")
+                self.assertAlmostEqual(result["equity"].iloc[-1], trade["margin_required"] / 2)

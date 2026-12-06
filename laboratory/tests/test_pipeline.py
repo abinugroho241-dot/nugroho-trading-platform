@@ -47,3 +47,25 @@ class PipelineTests(unittest.TestCase):
     def test_empty(self):
         with self.assertRaises(ValueError):
             research(self.bars,{},train_size=10,test_size=5)
+
+    def test_terminal_holdout_is_excluded_from_selection(self):
+        opts = dict(train_size=10, test_size=5, simulations=10, holdout_size=5)
+        candidates = {"momentum": {"lookback": [2, 3]}, "buy_and_hold": {}}
+        original = research(self.bars, candidates, **opts)
+        changed = self.bars.copy()
+        changed.loc[29, "close"] *= 2
+        altered = research(changed, candidates, **opts)
+        for key in ("reports", "ranking", "baseline_comparison"):
+            self.assertEqual(original[key], altered[key])
+        before, after = (r["terminal_holdout"] for r in (original, altered))
+        self.assertEqual(before["status"], "evaluated")
+        self.assertLess(before["fit_end"], before["start"])
+        self.assertEqual(before["params"], after["params"])
+        self.assertEqual(before["strategy"], after["strategy"])
+        self.assertNotEqual(before["metrics"]["net_profit"], after["metrics"]["net_profit"])
+
+    def test_holdout_boundary_duplicate(self):
+        bars = self.bars.copy()
+        bars.loc[25, "timestamp"] = bars.loc[24, "timestamp"]
+        with self.assertRaisesRegex(ValueError, "chronology"):
+            research(bars, {"buy_and_hold": {}}, train_size=10, test_size=5, holdout_size=5)
