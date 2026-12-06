@@ -30,3 +30,12 @@ class TestAlignment(unittest.TestCase):
         out=confirm_targets(lower,pd.Series([1,1,-1]),higher,pd.Series([1,-1]),
                             max_age_minutes=90)
         self.assertEqual(out.tolist(),[0,1,0])
+
+    def test_later_fold_index_cannot_shift_future_confirmation_backwards(self):
+        times = pd.date_range("2024-01-01", periods=4, freq="h", tz="UTC")
+        lower = pd.DataFrame({"timestamp": times}, index=range(2, 6))
+        higher = pd.DataFrame({"timestamp": times[2:]})
+        lower_targets = pd.Series(1, index=lower.index)
+        out = confirm_targets(lower, lower_targets, higher, pd.Series([1, 1]),
+                              max_age_minutes=60)
+        pd.testing.assert_series_equal(out, pd.Series([0, 0, 1, 1], index=lower.index))

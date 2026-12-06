@@ -49,5 +49,7 @@ def confirm_targets(lower, lower_targets, higher, higher_targets, *, max_age_min
     values=higher[["timestamp"]].copy()
     values["higher_target"]=higher_targets.to_numpy()
     aligned=align_completed(lower,values,["higher_target"],max_age_minutes=max_age_minutes)
-    confirmed=lower_targets.where(lower_targets.eq(aligned.higher_target),0)
+    # merge_asof returns rows in lower-timestamp order with a fresh RangeIndex.
+    matched = aligned.higher_target.set_axis(lower.index)
+    confirmed=lower_targets.where(lower_targets.eq(matched),0)
     return confirmed.astype(int)
