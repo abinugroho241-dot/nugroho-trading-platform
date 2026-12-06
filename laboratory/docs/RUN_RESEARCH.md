@@ -44,4 +44,6 @@ The `ablation` result reports paired fold metrics and deltas. Review each target
 
 For advanced mode set "mode":"advanced" and replace research with {"strategy":"momentum","grid":{"lookback":[2,5]},"train_size":30,"test_size":15,"direction":"long"}. Advanced output: report.json, summary.json, report.html and equity.csv. Bootstrap and tail risk are omitted when equity becomes nonpositive or returns are invalid.
 
+The Python execution API can optionally apply explicit contract lot sizing and an initial-margin cap. Pass a `contract` mapping in `execution_kwargs`, for example `{"contract_size":100,"min_lot":0.01,"lot_step":0.01,"leverage":100}`. These values are hypothetical until confirmed for the selected broker and historical period; the simulator does not model maintenance-margin liquidation, financing, or changing broker specifications. A sizing result is not evidence that a real account is feasible.
+
 Independent folds reset capital; do not interpret them as a continuous portfolio. Coverage endpoints do not establish continuity. No broker orders, no forecast guarantees. Advanced short simulation excludes margin, borrow and funding. Historical source verification and browser testing remain separate acceptance tasks.
