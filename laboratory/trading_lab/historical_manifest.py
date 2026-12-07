@@ -12,7 +12,7 @@ from .data import load_ohlcv, DataQualityError
 
 WIDTHS = {"M1": 1, "M3": 3, "M5": 5, "M15": 15, "M30": 30,
           "H1": 60, "H4": 240, "D1": 1440, "W1": 10080}
-START = pd.Timestamp("2006-01-01", tz="UTC")
+START = pd.Timestamp("2021-01-01", tz="UTC")
 END = pd.Timestamp("2026-01-01", tz="UTC")
 
 def aggregate(bars, minutes):
@@ -51,7 +51,7 @@ def build(archive, output):
               "target_start": str(START), "target_end_exclusive": str(END),
               "calendar_verified": False, "certified_missing_bars": None,
               "price_basis": "bid", "timestamp_basis": "bar_close_utc",
-              "annual_m1": {str(y): audit["yearly_rows"].get(str(y), None) for y in range(2006,2026)},
+              "annual_m1": {str(y): audit["yearly_rows"].get(str(y), None) for y in range(START.year, END.year)},
               "m1_quality": audit, "timeframes": {}, "full_coverage_passed": False}
     for name, width in WIDTHS.items():
         frame, partial = aggregate(raw, width)
