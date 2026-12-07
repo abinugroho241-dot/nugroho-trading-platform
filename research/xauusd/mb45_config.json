@@ -1,0 +1,26 @@
+{
+  "strategy": "MB45",
+  "instrument": "XAUUSD",
+  "timezone": "Asia/Jakarta",
+  "entry_hours": [
+    9,
+    14,
+    15
+  ],
+  "start": "2021-01-01",
+  "end_exclusive": "2026-01-01",
+  "initial_usd": 250,
+  "risk_fraction": 0.005,
+  "stop_price_distance": 5,
+  "target_price_distance": 7.5,
+  "rr": 1.5,
+  "account": "HFM Cent",
+  "pending_signal": "original",
+  "exit_hour_filter": false,
+  "live_trading": false,
+  "timeframes": [
+    "M1",
+    "M5",
+    "M15"
+  ]
+}
