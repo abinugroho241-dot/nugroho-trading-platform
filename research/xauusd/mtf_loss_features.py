@@ -25,6 +25,14 @@ def feature_table(aggregate,name):
 def enrich(j,features,n):
     j=j.copy()
     j['signal_close']=pd.to_datetime(j.entry_time,utc=True)-pd.to_timedelta(j.signal_age_min,unit='min')
+    assert not j.duplicated(['entry_time']).any()
+    j['trade_id']=np.arange(len(j))
     result=j.merge(features,on=['signal_close','side'],how='left',validate='one_to_many')
     assert result.source_tf.notna().all(), 'unmatched signal provenance'
+    assert (result.sweep_time<result.signal_close).all()
+    assert (result.signal_close<=pd.to_datetime(result.entry_time,utc=True)).all()
+    assert not result.duplicated(['trade_id','source_tf']).any()
+    result['source_count']=result.groupby('trade_id').source_tf.transform('size')
+    result['allocated_pnl']=result.pnl/result.source_count
+    assert np.isclose(result.allocated_pnl.sum(),j.pnl.sum())
     return result
