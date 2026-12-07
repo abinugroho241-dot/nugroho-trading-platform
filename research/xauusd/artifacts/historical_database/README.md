@@ -1,0 +1,6 @@
+# Historical database checkpoint — 2026-12-07
+Reproduced pinned Sepaul ZIP from publisher revision 8a133f5bf704babc4633ed76afb4e9a85aa184ae. Publisher declares CC BY 4.0; attribution in manifest. Original anonymized broker rights remain independently unverified. Raw or derived prices are not committed.
+NTP preview returned HTTP 200 and annual archive selector 2021–2025 only. Historical storage is browser-local, not a verified cloud database. NHC ESE endpoint exposes 30,000 M1 tail, not 20 years. NTP branch 9b53716c6db9f67c0062ea1e10dc6dad7e398cc3.
+Reproduce locally: PYTHONPATH=laboratory python -m trading_lab.historical_manifest /path/to/pinned.zip /new/output-directory
+All nine outputs pass existing strict loader; UTC intraday incomplete windows excluded, D1/W1 observed-session bars diagnostic, not broker-calendar certified. W1 starts Monday UTC; final incomplete calendar window excluded. No missing candles imputed. No historical ask execution certified.
+2006–2020 unavailable in this source; null is not a claim that no market data exists. Other sources previously audited in laboratory/docs/HISTORICAL_SOURCES.md remain candidates pending rights. EV Trading Labs lists 2003–2026 with free account for M1; underlying redistribution permission remains unverified. No new alternate dataset ingested.
