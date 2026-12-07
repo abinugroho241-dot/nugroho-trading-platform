@@ -1,0 +1,32 @@
+name: HTF next research
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'research/xauusd/htf_next*.py'
+      - 'research/xauusd/test_htf_sweep.py'
+      - '.github/workflows/htf-next.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas>=2.2,<3' numpy matplotlib
+      - run: python research/xauusd/test_mb45.py
+      - run: python research/xauusd/test_mb45_causal.py
+      - run: python research/xauusd/test_htf_sweep.py
+      - run: python research/xauusd/htf_next_run.py
+      - run: cat htf_next_out/summary.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: htf_next-research
+          path: htf_next_out/
+          if-no-files-found: error

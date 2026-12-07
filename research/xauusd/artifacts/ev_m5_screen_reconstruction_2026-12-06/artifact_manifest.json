@@ -1,0 +1,38 @@
+{
+  "run_date": "2026-12-06",
+  "branch_head_at_research_start": "b08f3a680f002d154d709e1c63a72b1e8899898f",
+  "dataset_rows": 1440006,
+  "dataset_years": 20,
+  "nonpositive_open_spread_rows": 18,
+  "screens": 24,
+  "artifacts": {
+    "replay_ev_m5_screens.py": {
+      "bytes": 19381,
+      "sha256": "0150e6870f4e786b1b7aa973c038f935ca691e26d735a34b4ff27b602ac7c8e9"
+    },
+    "EV_M5_BREAKOUT_CHECKPOINT.md": {
+      "bytes": 6740,
+      "sha256": "d4c83ac7542a89d58b68e3fa63a720121aa2794c20e3ba9ff44d5d30a9f79d46"
+    },
+    "artifacts/ev_m5_screen_reconstruction_2026-12-06/data_quality.json": {
+      "bytes": 12032,
+      "sha256": "2986ad6ac3e79a35ed7ab2caf08acbf0bb94212f3b4ceb5c7a7b0af3ec6d4ce2"
+    },
+    "artifacts/ev_m5_screen_reconstruction_2026-12-06/metrics.csv": {
+      "bytes": 13024,
+      "sha256": "86c9a78536b99753c44308aef554ee54a79a9047a6a85912f05651908c11708a"
+    },
+    "artifacts/ev_m5_screen_reconstruction_2026-12-06/top_pf_annual.csv": {
+      "bytes": 1476,
+      "sha256": "1ff70e97a2afe6d833e9891bf99a9e951707192a09689d30537ba0eff801e318"
+    },
+    "artifacts/ev_m5_screen_reconstruction_2026-12-06/top_pf_equity_drawdown.png": {
+      "bytes": 15983,
+      "sha256": "1ef2967ef3dbfb8f85a75105044a342f42abc91f20f5fce742168537441b71b2"
+    },
+    "artifacts/ev_m5_screen_reconstruction_2026-12-06/top_pf_monthly.csv": {
+      "bytes": 17955,
+      "sha256": "966af722de61102cf6eb18a17b2694d7b337ff4404b1253b9fd02392f6948c12"
+    }
+  }
+}

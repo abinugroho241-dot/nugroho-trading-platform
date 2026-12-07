@@ -1,0 +1,28 @@
+{
+  "source_commit": "9b53716c6db9f67c0062ea1e10dc6dad7e398cc3",
+  "engine_sha256": "908601965bc667ffc62f53f17fccd0770a1eb619a54b146ce47c208fa7e81d13",
+  "normalized_bars_sha256": "13174c40f72a78f2938164bc346c76365a9508cc319801daff7a3edd7150bf7f",
+  "scope": "frozen_reference_engine_descriptive_replay",
+  "assumptions": {
+    "close_time_from_utc": "2025-01-01T00:00:00Z",
+    "close_time_through_utc": "2026-01-01T00:00:00Z",
+    "price_basis": "bid",
+    "initial_usd": 1000,
+    "lot": 0.01,
+    "fixed_spread_usd_per_oz": 0.32
+  },
+  "bars": 353132,
+  "closed_trades": 389,
+  "ambiguous_exit_bars": 0,
+  "net_closed_pnl_usd": 60.92100000000088,
+  "max_closed_pnl_drawdown_usd": 168.87199999999996,
+  "win_rate_pct": 44.473007712082264,
+  "profit_factor": 1.051026288325622,
+  "open_position_at_end": false,
+  "limitations": [
+    "Model fitting and threshold-selection provenance were not independently verified.",
+    "The reference enters at the signal close and uses an OHLC heuristic for ambiguous exits.",
+    "Fixed spread and lot are scenarios; observed ask OHLC, financing, and broker margin are unavailable.",
+    "This is not a holdout or V1.0 acceptance result."
+  ]
+}

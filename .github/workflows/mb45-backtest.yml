@@ -1,0 +1,28 @@
+name: MB45 historical diagnostic
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'research/xauusd/mb45*.py'
+      - 'research/xauusd/test_mb45.py'
+      - '.github/workflows/mb45-backtest.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas>=2.2,<3' numpy matplotlib
+      - run: python research/xauusd/test_mb45.py
+      - run: python research/xauusd/mb45_run.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mb45-diagnostic
+          path: mb45_out/
+          if-no-files-found: error

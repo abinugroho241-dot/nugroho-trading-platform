@@ -1,0 +1,37 @@
+name: XAUUSD HTF Sweep V1.6
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths: ['.github/workflows/xauusd-htf-sweep-v16.yml']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas<3' numpy matplotlib numba
+      - name: Fetch pinned public archives
+        run: |
+          set -eu
+          mkdir -p /tmp/xau
+          fetch() {
+            git init -q "/tmp/xau/$1"
+            git -C "/tmp/xau/$1" fetch --depth=1 "https://github.com/parshant65-lang/Gold-XAUUSD-1m-$1-Historical-Data.git" "$2"
+            git -C "/tmp/xau/$1" checkout --detach FETCH_HEAD
+          }
+          fetch 2004-2009 32b5ac79774680797215267ac807d3884b05deb8
+          fetch 2010-2014 627b3b5adef8d8aa70d876c046b7bcc03ea60841
+          fetch 2015-2019 654002e81dc1ada541d1f20d4964d831d08843ee
+          fetch 2020-2025 b2cfdc571ffac9eff9f2132ea6946da559d29af2
+      - name: Run fixed sweep
+        run: python research/xauusd/htf_sweep_retest_v16.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xauusd-htf-sweep-v16
+          path: /tmp/htf-sweep/

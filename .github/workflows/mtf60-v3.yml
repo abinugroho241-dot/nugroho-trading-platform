@@ -1,0 +1,33 @@
+name: MTF60 V3 individual research
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'research/xauusd/mtf60_v3_run.py'
+      - 'research/xauusd/test_portfolio_compare.py'
+      - '.github/workflows/mtf60-v3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas>=2.2,<3' numpy matplotlib
+      - run: python research/xauusd/test_mb45.py
+      - run: python research/xauusd/test_mtf_quality.py
+      - run: python research/xauusd/test_portfolio_compare.py
+      - run: python research/xauusd/test_mtf60_v3.py
+      - run: python research/xauusd/mtf60_v3_run.py
+      - run: python -c "import pandas as pd; d=pd.read_csv('mtf60_v3_out/summary.csv'); assert len(d)==24 and not d.duplicated(['name','spread']).any()"
+      - run: cat mtf60_v3_out/summary.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mtf60-v3
+          path: mtf60_v3_out/
+          if-no-files-found: error

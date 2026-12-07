@@ -1,0 +1,23 @@
+name: Laboratory Data Engine Tests
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+  pull_request:
+    paths:
+      - 'laboratory/**'
+      - '.github/workflows/laboratory-tests.yml'
+jobs:
+  quality-tests:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install research-only dependencies
+        run: python -m pip install "pandas>=2,<3"
+      - name: Run data engine and quality checks
+        working-directory: laboratory
+        run: PYTHONPATH=. python -m unittest discover -s tests -v

@@ -1,0 +1,4 @@
+# AS01 refinement reuse registry
+A=AS01, H=AS14 from CI 47760772905 artifact 16033279471 SHA256 3f5abee7986f5ceb9e6a0577c302c424bfea74159ec62025f273d24f0e7c92c1.
+B,C,D=MB50-01,02,03 from CI 47757902143 artifact 16033058154 SHA256 360f419d7232e8402f5e31d3257f1632e553e6ecd91439bbddc475e0dc31b7c0.
+Both archives locally verified SHA256 and ZIP CRC. Reuse is historical diagnostic comparison, not independent holdout. E,F,G,I,J are new. E/F use contiguous confirmation; J rejects opposing signals and emits one signal per bar. I adds sweep wick greater than body. All retain original engine timing (both signal bar and fill hour 09 WIB), 15 minute pending expiry, USD250, risk .005, SL5 TP7.5. Earlier range completion can allow pre-09 sweeps but 09:00 fills remain excluded by original dual-hour filter. Annual resets are not true walk-forward. Historical broker costs uncalibrated.
