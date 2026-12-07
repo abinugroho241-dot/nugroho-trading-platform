@@ -12,19 +12,18 @@ def setup(b,h,n,k,ratio=1,lag=1,disp=True):
     s=pd.Series(np.select([a&~z&(lower>ratio*body),z&~a&(upper>ratio*body)],[1,-1],default=0),index=b.index)
     tr=pd.concat([b.high-b.low,(b.high-b.close.shift()).abs(),(b.low-b.close.shift()).abs()],axis=1).max(axis=1)
     atr=tr.rolling(14).mean().shift()
-    out=pd.Series(0,index=b.index)
-    used=pd.Series(False,index=b.index)
+    consumed=pd.Series(False,index=b.index)
+    votes=[]
     for j in range(1,lag+1):
         p=s.shift(j)
         contiguous=b.index.to_series().diff(j)==pd.Timedelta(minutes=n*j)
         ok=contiguous&(((p==1)&(b.close>b.high.shift(j)))|((p==-1)&(b.close<b.low.shift(j))))
         if disp: ok &= body>=.5*atr
-        for d in range(1,j):
-            ok &= ~used.shift(d,fill_value=False)
-        take=ok&(out==0)
-        out=out.where(~take,p)
-        used |= take
-    return out.astype(int)
+        take=ok & ~consumed.shift(j,fill_value=False)
+        votes.append(p.where(take,0).fillna(0))
+        consumed |= take.shift(-j,fill_value=False)
+    v=pd.concat(votes,axis=1)
+    return pd.Series(np.select([(v.max(axis=1)>0)&(v.min(axis=1)>=0),(v.min(axis=1)<0)&(v.max(axis=1)<=0)],[1,-1],default=0),index=b.index)
 
 def union(b,items):
     aligned=[]
