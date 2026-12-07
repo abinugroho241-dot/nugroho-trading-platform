@@ -1,0 +1,39 @@
+name: MTF quality research
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'research/xauusd/mtf_quality*.py'
+      - 'research/xauusd/mtf_loss_features.py'
+      - 'research/xauusd/test_mtf_loss_features.py'
+      - 'research/xauusd/test_htf_sweep.py'
+      - 'research/xauusd/test_ltf_confirm.py'
+      - '.github/workflows/mtf-quality.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas>=2.2,<3' numpy matplotlib
+      - run: python research/xauusd/test_mb45.py
+      - run: python research/xauusd/test_mb45_causal.py
+      - run: python research/xauusd/test_htf_sweep.py
+      - run: python research/xauusd/test_ltf_confirm.py
+      - run: python research/xauusd/test_mtf_loss_features.py
+      - run: python research/xauusd/test_mtf_quality.py
+      - run: python research/xauusd/mtf_quality_run.py
+      - run: python -c "import pandas as pd; d=pd.read_csv('mtf_quality_out/summary.csv'); assert len(d)==96 and d.key.is_unique"
+      - run: cat mtf_quality_out/summary.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mtf_quality-research
+          path: mtf_quality_out/
+          if-no-files-found: error
