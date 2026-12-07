@@ -5,6 +5,7 @@ on:
     paths:
       - 'research/xauusd/ltf_confirm*.py'
       - 'research/xauusd/test_htf_sweep.py'
+      - 'research/xauusd/test_ltf_confirm.py'
       - '.github/workflows/ltf-confirm.yml'
   workflow_dispatch:
 permissions:
@@ -22,7 +23,9 @@ jobs:
       - run: python research/xauusd/test_mb45.py
       - run: python research/xauusd/test_mb45_causal.py
       - run: python research/xauusd/test_htf_sweep.py
-      - run: python research/xauusd/test_ltf_confirm.py && python research/xauusd/ltf_confirm_run.py
+      - run: python research/xauusd/test_ltf_confirm.py
+      - run: python research/xauusd/ltf_confirm_run.py
+      - run: python -c "import pandas as pd; d=pd.read_csv('ltf_confirm_out/summary.csv'); assert len(d)==152 and d.key.is_unique"
       - run: cat ltf_confirm_out/summary.csv
       - uses: actions/upload-artifact@v4
         if: always()
