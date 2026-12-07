@@ -14,12 +14,6 @@ def replay(raw,bars,minutes,spread=.32,slip=.04):
     for r in raw.itertuples(index=False):
         t=pd.Timestamp(r.time)
         if t<start or t>=end:continue
-        if position is not None:
-            side,entry,stop,target,lot,et=position
-            ex,reason=exit_bar(r.open,r.high,r.low,side,stop,target,spread,slip)
-            if ex is not None:
-                pnl=side*(ex-entry)*lot;balance+=pnl
-                rows.append((et,t,side,lot,pnl,balance,reason));position=None
         # Consume completed signals even when the exact next minute is absent.
         while next_event is not None and next_event[0]<=t:
             event_time,(s,allowed)=next_event
@@ -34,6 +28,12 @@ def replay(raw,bars,minutes,spread=.32,slip=.04):
                     position=(pending,entry,entry-pending*5,entry+pending*7.5,lot,t)
                     pending=0
             previous_bar_flat=flat
+        if position is not None:
+            side,entry,stop,target,lot,et=position
+            ex,reason=exit_bar(r.open,r.high,r.low,side,stop,target,spread,slip)
+            if ex is not None:
+                pnl=side*(ex-entry)*lot;balance+=pnl
+                rows.append((et,t,side,lot,pnl,balance,reason));position=None
         mark=balance
         if position is not None:
             side,entry,stop,target,lot,et=position
