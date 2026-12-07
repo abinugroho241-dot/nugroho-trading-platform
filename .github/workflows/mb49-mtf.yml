@@ -5,7 +5,7 @@ on:
     paths:
       - 'research/xauusd/mb49_mtf*.py'
       - 'research/xauusd/test_mb49_mtf.py'
-      - '.github/workflows/mb49_mtf.yml'
+      - '.github/workflows/mb49-mtf.yml'
   workflow_dispatch:
 permissions:
   contents: read
