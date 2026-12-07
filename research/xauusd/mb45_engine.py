@@ -7,6 +7,8 @@ def replay(raw,bars,minutes,spread=.32,slip=.04):
     # bars indexed by opening time, signal known only at close.
     sig=setups(bars)
     events={t+pd.Timedelta(minutes=minutes): (int(s),entry_allowed(t)) for t,s in sig.items()}
+    event_iter=iter(sorted(events.items()))
+    next_event=next(event_iter,None)
     balance=250.;pending=0;position=None;previous_bar_flat=True;rows=[];marks=[]
     start=pd.Timestamp("2021-01-01",tz="UTC");end=pd.Timestamp("2026-01-01",tz="UTC")
     for r in raw.itertuples(index=False):
@@ -18,9 +20,12 @@ def replay(raw,bars,minutes,spread=.32,slip=.04):
             if ex is not None:
                 pnl=side*(ex-entry)*lot;balance+=pnl
                 rows.append((et,t,side,lot,pnl,balance,reason));position=None
-        if t in events:
-            s,allowed=events[t]
+        # Consume completed signals even when the exact next minute is absent.
+        while next_event is not None and next_event[0]<=t:
+            event_time,(s,allowed)=next_event
+            next_event=next(event_iter,None)
             if s:pending=s
+        if t in events:
             flat=position is None
             if flat and previous_bar_flat and allowed and entry_allowed(t) and pending:
                 entry=entry_price(r.open,pending,spread,slip)
