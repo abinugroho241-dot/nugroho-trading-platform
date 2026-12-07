@@ -7,6 +7,8 @@ from htf_next_signals import candidates as next_candidates
 from as01_timing_signals import candidates as controls
 import as01_timing_engine as engine
 import matplotlib.pyplot as plt
+from mtf_loss_features import feature_table,enrich
+from functools import lru_cache
 
 def main():
     with urlopen(ARCHIVE_URL,timeout=120) as r: blob=r.read(MAX_ARCHIVE_BYTES+1)
@@ -14,6 +16,7 @@ def main():
     with ZipFile(BytesIO(blob)) as z: raw=read_native_member(z,"m1")
     raw.time=pd.to_datetime(raw.time,utc=True)
     assert raw.time.is_monotonic_increasing and not raw.time.duplicated().any()
+    @lru_cache(maxsize=8)
     def aggregate(n,offset='0h'):
         b=raw.set_index("time").resample(f"{n}min",offset=offset).agg({"open":"first","high":"max","low":"min","close":"last","tick_volume":"count"})
         return b[b.tick_volume==n]
@@ -22,6 +25,7 @@ def main():
     bars15=aggregate(15)
     configs=list(candidates(aggregate))
     for name,s,hours,mode,bars,n in configs:
+        features=feature_table(aggregate,name) if name in ('MTF52','MTF59') else None
         for period,start,end in [("IS","2021","2024"),("OOS","2024","2026")]+[(f"WF{y}",str(y),str(y+1)) for y in (2022,2023,2024,2025)]:
             for spread,slip in ([(.32,.04),(.64,.08)] if period in ("IS","OOS") else [(.32,.04)]):
                 b=bars[(bars.index>=start)&(bars.index<end)]
@@ -31,6 +35,10 @@ def main():
                 j,e,pos=engine.replay(r,b,n,spread,slip,max_age=n,reentry=mode,fill_only=name!='T00')
                 key=f"{name}_{period}_{spread}"
                 j.to_csv(out/f"{key}_journal.csv",index=False)
+                if features is not None and len(j):
+                    fj=enrich(j,features,n)
+                    fj.to_csv(out/f"{key}_features.csv",index=False)
+                    fj.assign(win=fj.pnl>0).groupby(['source_tf','side','win']).allocated_pnl.agg(['count','sum','mean']).to_csv(out/f"{key}_source_audit.csv")
                 if len(j):
                     local=pd.to_datetime(j.entry_time,utc=True).dt.tz_convert("Asia/Jakarta")
                     assert (local.dt.hour==9).all()
