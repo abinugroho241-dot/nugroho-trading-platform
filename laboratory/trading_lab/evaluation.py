@@ -120,6 +120,11 @@ def selection_audit(reports, *, baseline, block_size, simulations=1999, seed=42)
         raise ValueError("Selection audit requires a positive block size")
     if type(simulations) is not int or not 99 <= simulations <= 9999:
         raise ValueError("Selection audit requires 99–9999 simulations")
+    names = [r.get("strategy") for r in reports]
+    if any(not isinstance(name, str) or not name.strip() for name in names):
+        raise ValueError("Selection audit requires nonempty strategy identifiers")
+    if len(set(names)) != len(names):
+        raise ValueError("Selection audit requires unique strategy identifiers")
     paired = compare_oos_to_baseline(reports, baseline=baseline)
     reference = next((r for r in reports if r["strategy"] == baseline), None)
     windows = [(f["test_start"], f["test_end"]) for f in reference["folds"]] if reference else []
@@ -143,7 +148,11 @@ def selection_audit(reports, *, baseline, block_size, simulations=1999, seed=42)
         raise ValueError("Selection audit simulation budget exceeded")
 
     samples = np.array([[d["delta"] for d in m["folds"]] for m in models], dtype=float).T
+    if not np.isfinite(samples).all():
+        raise ValueError("Selection audit requires finite paired deltas")
     means = samples.mean(axis=0)
+    if not np.isfinite(means).all():
+        raise ValueError("Selection audit requires finite mean deltas")
     centered = samples - means
     rng = np.random.default_rng(seed)
     starts = rng.integers(len(windows), size=(simulations, math.ceil(len(windows) / block_size)))
