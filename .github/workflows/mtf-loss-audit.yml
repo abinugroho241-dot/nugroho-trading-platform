@@ -4,6 +4,8 @@ on:
     branches: [feature/universal-trading-lab-v0-2]
     paths:
       - 'research/xauusd/mtf_loss_audit*.py'
+      - 'research/xauusd/mtf_loss_features.py'
+      - 'research/xauusd/test_mtf_loss_features.py'
       - 'research/xauusd/test_htf_sweep.py'
       - 'research/xauusd/test_ltf_confirm.py'
       - '.github/workflows/mtf-loss-audit.yml'
