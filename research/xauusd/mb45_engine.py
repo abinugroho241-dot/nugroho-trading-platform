@@ -22,7 +22,7 @@ def replay(raw,bars,minutes,spread=.32,slip=.04):
             s,allowed=events[t]
             if s:pending=s
             flat=position is None
-            if flat and previous_bar_flat and allowed and pending:
+            if flat and previous_bar_flat and allowed and entry_allowed(t) and pending:
                 entry=entry_price(r.open,pending,spread,slip)
                 lot=lot_size(balance,5,entry,spread,slip,contract=1,max_lot=200)
                 if lot>=.01:
@@ -34,4 +34,10 @@ def replay(raw,bars,minutes,spread=.32,slip=.04):
             side,entry,stop,target,lot,et=position
             mark+=side*(r.close+(spread if side==-1 else 0)-side*slip-entry)*lot
         marks.append((t,mark))
+    if position is not None and marks:
+        side,entry,stop,target,lot,et=position
+        t,mark=marks[-1]
+        pnl=mark-balance;balance=mark
+        rows.append((et,t,side,lot,pnl,balance,"END"))
+        position=None
     return pd.DataFrame(rows,columns=["entry_time","exit_time","side","lots","pnl","balance","reason"]),pd.DataFrame(marks,columns=["time","equity"]),position
