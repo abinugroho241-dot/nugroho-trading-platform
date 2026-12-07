@@ -7,6 +7,7 @@ from io import BytesIO
 from zipfile import ZipFile
 import pandas as pd
 import numpy as np
+import matplotlib.pyplot as plt
 from pathlib import Path
 
 def variants(bars,n):
@@ -53,5 +54,12 @@ def main():
                 loss=-j.pnl[j.pnl<0].sum()
                 rows.append(dict(key=key,trades=len(j),net=j.pnl.sum(),wr=(j.pnl>0).mean(),pf=j.pnl[j.pnl>0].sum()/loss if loss else None,dd=dd.max()))
                 pd.DataFrame({"time":e.time,"equity":e.equity,"dd":dd}).set_index("time").resample("D").last().to_csv(out/f"{key}_daily.csv")
+                if len(j):
+                    for freq in ("D","ME","YE"):
+                        j.set_index("exit_time").pnl.resample(freq).agg(["sum","count"]).to_csv(out/f"{key}_{freq}.csv")
+                daily=pd.DataFrame({"time":e.time,"equity":e.equity,"dd":dd}).set_index("time").resample("D").last()
+                for col in ("equity","dd"):
+                    ax=daily[col].dropna().plot(title=f"{key} {col}")
+                    ax.figure.savefig(out/f"{key}_{col}.png");plt.close(ax.figure)
                 pd.DataFrame(rows).to_csv(out/"summary.csv",index=False)
 if __name__=="__main__":main()
