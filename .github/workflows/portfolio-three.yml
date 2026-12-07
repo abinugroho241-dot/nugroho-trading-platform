@@ -1,0 +1,29 @@
+name: Three strategy portfolio
+on:
+  push:
+    branches: [feature/universal-trading-lab-v0-2]
+    paths:
+      - 'research/xauusd/portfolio_three_run.py'
+      - '.github/workflows/portfolio-three.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install 'pandas>=2.2,<3' numpy matplotlib
+      - run: python research/xauusd/test_mb45.py
+      - run: python research/xauusd/test_mtf_quality.py
+      - run: python research/xauusd/portfolio_three_run.py
+      - run: cat portfolio_three_out/summary.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portfolio-three
+          path: portfolio_three_out/
+          if-no-files-found: error
