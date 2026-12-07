@@ -40,3 +40,18 @@ class SelectionAuditTests(unittest.TestCase):
         model = report("model", [1] * 8)
         result = selection_audit([baseline, model], baseline="baseline", block_size=5)
         self.assertEqual(result["status"], "insufficient_folds")
+
+    def test_duplicate_strategy_ids_rejected(self):
+        baseline = report("baseline", [0] * 8)
+        duplicate = report("baseline", [1] * 8)
+        with self.assertRaisesRegex(ValueError, "unique"):
+            selection_audit([baseline, duplicate], baseline="baseline", block_size=2)
+        model = report("model", [1] * 8)
+        with self.assertRaisesRegex(ValueError, "unique"):
+            selection_audit([baseline, model, model], baseline="baseline", block_size=2)
+
+    def test_overflowing_paired_delta_rejected(self):
+        baseline = report("baseline", [-1e308] * 8)
+        model = report("model", [1e308] * 8)
+        with self.assertRaisesRegex(ValueError, "finite"):
+            selection_audit([baseline, model], baseline="baseline", block_size=2)
