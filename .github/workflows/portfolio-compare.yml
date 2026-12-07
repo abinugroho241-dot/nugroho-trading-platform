@@ -4,6 +4,7 @@ on:
     branches: [feature/universal-trading-lab-v0-2]
     paths:
       - 'research/xauusd/portfolio_compare_run.py'
+      - 'research/xauusd/test_portfolio_compare.py'
       - '.github/workflows/portfolio-compare.yml'
   workflow_dispatch:
 permissions:
@@ -20,6 +21,7 @@ jobs:
       - run: pip install 'pandas>=2.2,<3' numpy matplotlib
       - run: python research/xauusd/test_mb45.py
       - run: python research/xauusd/test_mtf_quality.py
+      - run: python research/xauusd/test_portfolio_compare.py
       - run: python research/xauusd/portfolio_compare_run.py
       - run: python -c "import pandas as pd; d=pd.read_csv('portfolio_compare_out/summary.csv'); assert len(d)==8 and not d.duplicated(['scenario','spread']).any()"
       - run: cat portfolio_compare_out/summary.csv
