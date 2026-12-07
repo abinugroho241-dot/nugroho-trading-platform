@@ -26,6 +26,7 @@ jobs:
       - run: python research/xauusd/test_mb45_causal.py
       - run: python research/xauusd/test_htf_sweep.py
       - run: python research/xauusd/test_ltf_confirm.py
+      - run: python research/xauusd/test_mtf_loss_features.py
       - run: python research/xauusd/mtf_loss_audit_run.py
       - run: python -c "import pandas as pd; d=pd.read_csv('mtf_loss_audit_out/summary.csv'); assert len(d)==120 and d.key.is_unique"
       - run: cat mtf_loss_audit_out/summary.csv
