@@ -1,0 +1,37 @@
+"""Diagnostic bid OHLC replay, USD ledger; historical broker costs not calibrated."""
+import pandas as pd
+from broker_compare_engine import lot_size,entry_price,exit_bar
+from mb45_signals import setups,entry_allowed
+
+def replay(raw,bars,minutes,spread=.32,slip=.04):
+    # bars indexed by opening time, signal known only at close.
+    sig=setups(bars)
+    events={t+pd.Timedelta(minutes=minutes): (int(s),entry_allowed(t)) for t,s in sig.items()}
+    balance=250.;pending=0;position=None;previous_bar_flat=True;rows=[];marks=[]
+    start=pd.Timestamp("2021-01-01",tz="UTC");end=pd.Timestamp("2026-01-01",tz="UTC")
+    for r in raw.itertuples(index=False):
+        t=pd.Timestamp(r.time)
+        if t<start or t>=end:continue
+        if position is not None:
+            side,entry,stop,target,lot,et=position
+            ex,reason=exit_bar(r.open,r.high,r.low,side,stop,target,spread,slip)
+            if ex is not None:
+                pnl=side*(ex-entry)*lot;balance+=pnl
+                rows.append((et,t,side,lot,pnl,balance,reason));position=None
+        if t in events:
+            s,allowed=events[t]
+            if s:pending=s
+            flat=position is None
+            if flat and previous_bar_flat and allowed and pending:
+                entry=entry_price(r.open,pending,spread,slip)
+                lot=lot_size(balance,5,entry,spread,slip,contract=1,max_lot=200)
+                if lot>=.01:
+                    position=(pending,entry,entry-pending*5,entry+pending*7.5,lot,t)
+                    pending=0
+            previous_bar_flat=flat
+        mark=balance
+        if position is not None:
+            side,entry,stop,target,lot,et=position
+            mark+=side*(r.close+(spread if side==-1 else 0)-side*slip-entry)*lot
+        marks.append((t,mark))
+    return pd.DataFrame(rows,columns=["entry_time","exit_time","side","lots","pnl","balance","reason"]),pd.DataFrame(marks,columns=["time","equity"]),position
