@@ -1,0 +1,37 @@
+name: Four Method Exploratory Backtest
+on:
+  push:
+    branches: [research/four-method-backtest]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pandas==2.2.3 numpy==2.1.3 scipy==1.15.3 numba==0.61.2
+      - name: Fetch pinned data
+        run: |
+          set -euo pipefail
+          fetch() {
+            git init "$1"
+            git -C "$1" remote add origin "https://github.com/parshant65-lang/Gold-XAUUSD-1m-$2-Historical-Data.git"
+            git -C "$1" fetch --depth 1 origin "$3"
+            git -C "$1" checkout --detach FETCH_HEAD
+            test "$(git -C "$1" rev-parse HEAD)" = "$3"
+          }
+          fetch data0409 2004-2009 32b5ac79774680797215267ac807d3884b05deb8
+          fetch data1014 2010-2014 627b3b5adef8d8aa70d876c046b7bcc03ea60841
+          fetch data1519 2015-2019 654002e81dc1ada541d1f20d4964d831d08843ee
+          fetch data2025 2020-2025 b2cfdc571ffac9eff9f2132ea6946da559d29af2
+      - run: python research/four_methods/backtest.py --data data0409 data1014 data1519 data2025 --out four-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: four-method-results
+          path: four-results/
